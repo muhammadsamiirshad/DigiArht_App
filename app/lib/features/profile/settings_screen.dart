@@ -1,0 +1,225 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/env.dart';
+import '../../core/format.dart';
+import '../../core/theme.dart';
+import '../../grading/demo_grader.dart';
+import '../../l10n/l10n.dart';
+import '../../state/providers.dart';
+import '../auth/sign_in_screen.dart' show normalisePkPhone;
+import '../common/widgets.dart';
+import 'profile_tab.dart' show showSignOutSheet;
+
+final _modelReachableProvider = FutureProvider.autoDispose<bool>((ref) => ref.watch(repoProvider).modelReachable());
+
+/// Screen 42: appearance, language (FR-03), my details, the grading model's status, about.
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final mode = ref.watch(themeModeProvider);
+    final p = ref.watch(profileProvider).valueOrNull;
+    final version = ref.watch(appVersionProvider).valueOrNull ?? '';
+
+    Widget themeOption(ThemeMode m, IconData icon, String label) {
+      final on = mode == m;
+      return Expanded(
+        child: AppCard(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          borderColor: on ? c.primary : null,
+          color: on ? c.primaryMuted.withValues(alpha: .35) : null,
+          onTap: () => ref.read(themeModeProvider.notifier).set(m),
+          child: Column(children: [
+            Icon(icon, color: on ? c.primary : c.textSecondary),
+            const SizedBox(height: 6),
+            Text(label, style: TextStyle(fontWeight: FontWeight.w600, color: on ? c.primary : c.text, fontSize: 13)),
+          ]),
+        ),
+      );
+    }
+
+    Widget langOption(String code, String label, String sub) {
+      final on = Localizations.localeOf(context).languageCode == code;
+      return ListTile(
+        trailing: Icon(on ? Icons.radio_button_checked : Icons.radio_button_off, color: on ? c.primary : c.textMuted),
+        onTap: () async {
+          await ref.read(localeProvider.notifier).set(code);
+          try {
+            await ref.read(repoProvider).updateProfile(language: code);
+          } catch (_) {}
+        },
+        title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text(sub, style: TextStyle(color: c.textSecondary, fontSize: 13)),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: Text(context.tr('settings'))),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+        SectionTitle(context.tr('appearance')),
+        Row(children: [
+          themeOption(ThemeMode.system, Icons.brightness_auto, context.tr('theme_system')),
+          const SizedBox(width: 10),
+          themeOption(ThemeMode.dark, Icons.dark_mode_outlined, context.tr('theme_dark')),
+          const SizedBox(width: 10),
+          themeOption(ThemeMode.light, Icons.light_mode_outlined, context.tr('theme_light')),
+        ]),
+        SectionTitle(context.tr('language')),
+        AppCard(
+          padding: EdgeInsets.zero,
+          child: Column(children: [
+            langOption('ur', 'اردو', context.tr('lang_ur_sub')),
+            Divider(height: 1, color: c.border),
+            langOption('en', 'English', context.tr('lang_en_sub')),
+          ]),
+        ),
+        if (p != null) ...[
+          SectionTitle(context.tr('my_details')),
+          MenuCard(children: [
+            MenuTile(
+              icon: Icons.person_outline,
+              title: context.tr('full_name'),
+              subtitle: p.fullName,
+              onTap: () => _edit(context, ref, 'name', p.fullName),
+            ),
+            MenuTile(
+              icon: Icons.location_city,
+              title: context.tr('district'),
+              subtitle: p.district ?? '-',
+              onTap: () => _edit(context, ref, 'district', p.district ?? ''),
+            ),
+            if ((p.phone ?? '').isNotEmpty)
+              MenuTile(icon: Icons.phone_android, title: context.tr('sign_in_phone'), subtitle: phoneDisplay(p.phone))
+            else
+              MenuTile(
+                icon: Icons.phone_outlined,
+                title: context.tr('contact_number'),
+                subtitle: phoneDisplay(p.contactPhone),
+                onTap: () => _edit(context, ref, 'contact', p.contactPhone ?? ''),
+              ),
+            if ((p.email ?? '').isNotEmpty) MenuTile(icon: Icons.alternate_email, title: context.tr('email'), subtitle: p.email),
+          ]),
+        ],
+        SectionTitle(context.tr('grading_model')),
+        AppCard(
+          child: Env.modelConnected
+              ? ref.watch(_modelReachableProvider).when(
+                    loading: () => Row(children: [
+                      const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                      const SizedBox(width: 12),
+                      Text(context.tr('model_checking')),
+                    ]),
+                    error: (_, __) => _modelRow(context, false),
+                    data: (ok) => _modelRow(context, ok),
+                  )
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const DemoTag(),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(context.tr('model_demo_mode'), style: TextStyle(color: c.textSecondary))),
+                  ]),
+                  const SizedBox(height: 12),
+                  const _DemoModePicker(),
+                ]),
+        ),
+        SectionTitle(context.tr('about')),
+        AppCard(
+          child: Column(children: [
+            KeyValue(context.tr('app_version'), version),
+            const SizedBox(height: 6),
+            Text(context.tr('about_body'), style: TextStyle(color: c.textSecondary, fontSize: 13, height: 1.4)),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(foregroundColor: c.danger),
+          onPressed: () async {
+            await showSignOutSheet(context, ref);
+            if (context.mounted && ref.read(supabaseProvider).auth.currentSession == null) {
+              Navigator.of(context).popUntil((r) => r.isFirst);
+            }
+          },
+          icon: const Icon(Icons.logout),
+          label: Text(context.tr('sign_out')),
+        ),
+      ]),
+    );
+  }
+
+  Widget _modelRow(BuildContext context, bool ok) => Row(children: [
+        Icon(ok ? Icons.check_circle : Icons.error_outline, color: ok ? context.c.success : context.c.danger),
+        const SizedBox(width: 12),
+        Expanded(
+            child: Text(context.tr(ok ? 'model_connected' : 'model_unreachable',
+                {'host': Uri.tryParse(Env.modelApiUrl)?.host ?? ''}))),
+      ]);
+
+  Future<void> _edit(BuildContext context, WidgetRef ref, String field, String current) async {
+    final ctl = TextEditingController(text: current);
+    final isPhone = field == 'contact';
+    final v = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(context.tr(switch (field) { 'name' => 'full_name', 'district' => 'district', _ => 'contact_number' })),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          keyboardType: isPhone ? TextInputType.phone : TextInputType.text,
+          inputFormatters: isPhone ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]'))] : null,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+          FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(88, 44)),
+              onPressed: () => Navigator.pop(c, ctl.text.trim()),
+              child: Text(context.tr('save'))),
+        ],
+      ),
+    );
+    if (v == null || !context.mounted) return;
+    try {
+      final repo = ref.read(repoProvider);
+      switch (field) {
+        case 'name':
+          if (v.length < 2) return showInfo(context, context.tr('fill_required'));
+          await repo.updateProfile(name: v);
+        case 'district':
+          await repo.updateProfile(district: v);
+        default:
+          final phone = normalisePkPhone(v);
+          if (phone == null) return showInfo(context, context.tr('phone_invalid'));
+          await repo.updateProfile(contactPhone: phone);
+      }
+      ref.invalidate(profileProvider);
+      if (context.mounted) showSuccess(context, context.tr('saved'));
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+}
+
+/// Which grade the demo grader gives (only while no model is connected), so a demo can show all three.
+class _DemoModePicker extends ConsumerStatefulWidget {
+  const _DemoModePicker();
+  @override
+  ConsumerState<_DemoModePicker> createState() => _DemoModePickerState();
+}
+
+class _DemoModePickerState extends ConsumerState<_DemoModePicker> {
+  @override
+  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final m in DemoGrader.modes)
+          ChoiceChip(
+            label: Text(context.tr('demo_mode_$m')),
+            selected: DemoGrader.mode == m,
+            onSelected: (_) async {
+              setState(() => DemoGrader.mode = m);
+              await ref.read(prefsProvider).setString('demo_mode', m);
+            },
+          ),
+      ]);
+}

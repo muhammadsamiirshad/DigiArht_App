@@ -1,0 +1,6 @@
+.dart_tool/
+build/
+config/dev.json
+config/prod.json
+android/local.properties
+*.iml
