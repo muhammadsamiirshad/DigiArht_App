@@ -1,50 +1,210 @@
-# DigiArht (v3 — Stitch design)
+# DigiArht
 
-Corn quality grading from phone photos (Good / Medium / Moldy, quality score 0–10), a fair price range for the
-Okara market, and anonymous bidding between farmers and verified commission agents. Urdu and English.
-Final year project, UET Lahore. This version follows **design document v11** and uses the **Stitch UI design** (49 screens,
-dark + light). `CHANGES_v3.md` lists what changed; `docs/DESIGN_MAP.md` maps every Stitch screen to its file;
-**`docs/V3_SETUP.md` is the upgrade guide** for a project that already runs v2.
+**Corn (maize) quality grading, fair price and anonymous bidding for the Okara grain market.**
+A farmer photographs a handful of corn; the app grades it (Good / Medium / Moldy, quality score 0–10), shows a fair
+price per 40 kg from today's mandi rate, and puts the lot up for anonymous bids from verified commission agents
+(arthis). Urdu (Nastaliq) and English, dark and light theme.
+
+Final-year project, UET Lahore. Follows design document v11 and the Stitch UI design (49 screens).
 
 | Folder | What | Tech |
 |---|---|---|
-| `app/` | Android app (farmer + agent) **and** the administrator console (`lib/main_admin.dart`, Flutter web) | Flutter, Riverpod, Supabase, camera, sensors, OpenStreetMap (flutter_map), OpenRouteService, FCM |
-| `server/` | Grading service (v2 pipeline, ONNX), price service (expert rules + outlook), marketplace + admin API; serves the console at `/console` | FastAPI, ONNX Runtime, OpenCV, Docker, Caddy |
-| `supabase/` | Schema (Fig. 4.18), security rules, marketplace functions, tests, the `push` Edge Function | PostgreSQL, PostGIS, row-level security, pg_cron, Deno |
-| `docs/` | `SETUP.md` (deploy step by step), `ARCHITECTURE.md` (how it fits, requirement → code, how to change it) | |
+| `app/` | Android app (farmer + arthi) and the admin console (`lib/main_admin.dart`, runs in Chrome) | Flutter, Riverpod, Supabase, OpenStreetMap, OpenRouteService, FCM |
+| `supabase/` | Database: tables, security rules, marketplace functions, tests, `push` Edge Function | PostgreSQL + PostGIS, row-level security, Deno |
+| `server/` | Grading / price server for later (not needed to run the app) | FastAPI, ONNX Runtime |
+| `docs/` | Detailed guides (list at the end) | |
 
-**Now: the complete frontend with Supabase only.** Start with **docs/FRONTEND_SETUP.md**. The Android app (farmer
-and arthi) and the admin console (Flutter web) cover the design document's features. Every marketplace rule runs in
-database functions (`supabase/migrations/0008_app_rpc.sql`). Grading calls **your model endpoint**: paste its
-address into `app/config/dev.json` (**docs/MODEL_ENDPOINT.md**). Until then a demo grader stands in, and every
-result it gives is marked DEMO. The price is worked out on the phone with the expert rules and the outlook model.
+Everything runs on **free plans**: Supabase, OpenStreetMap, OpenRouteService, Firebase Cloud Messaging.
 
-`server/` is the application server for later. It isn't needed now, but its `tools/` (ONNX export, parity check,
-AMIS loader) are useful. `docs/CORE_SETUP.md` and `docs/SETUP.md` describe the server deployment.
+> **Grading model:** until the model endpoint is connected, a demo grader stands in and every result is marked
+> **DEMO**. Settings → Grading model lets you choose which grade the demo gives. See `docs/MODEL_ENDPOINT.md`.
 
-## What was and wasn't tested
+---
 
-Tested here:
-* **Database** (`supabase/tests/test_db.py`, 17 tests, including 0009: email accounts need a contact number, CNIC
-  check, price history, admin text settings; on PostgreSQL 16 + PostGIS, including the whole flow through
-  the app functions of 0008: photos, grade once, price, publish, verify, bid, accept, confirm, admin actions):
-  * role rules and row-level security; the grade can be saved only once (FR-11);
-  * bidding rules, with **two agents bidding at the same moment** (exactly one wins);
-  * the In fulfilment state, accepting a bid, and contacts shown only to the two sides of a deal;
-  * non-fulfilment report with a reason: penalty row, rating, the listing reopens with **all** bids closed;
-  * expiry, suspension until a date, the verification submission flow;
-  * the append-only administrator log, nearest market, and retention.
-* **Server** (`server/tests`, 29 tests; the API tests run twice, once with a direct database connection and once over
-  HTTPS as on the Space):
-  * the pipeline gives **exactly the same decision as checkpoint6's `decide_v2`** on 12,000 random cases;
-  * price rules (your original tests, unchanged), the AMIS fallback and the stale flag;
-  * a full API run on the Appendix B paths (grade → price → publish → bid → accept → confirm / report, photo
-    rejection, admin verification / suspension / market rate / settings) with stand-in models.
-* **AMIS loader**: 1,684 monthly prices for 28 markets loaded from `amis_maize_master_clean.csv`.
-* **Text files**: every key the app uses exists in both Urdu and English, with the same placeholders.
+## Contents
+1. [What you need](#1-what-you-need)
+2. [Set up Supabase (once)](#2-set-up-supabase-once)
+3. [Add your settings file](#3-add-your-settings-file)
+4. [Run on your phone](#4-run-on-your-phone)
+5. [Build the APK](#5-build-the-apk)
+6. [Admin console](#6-admin-console)
+7. [Build the APK on GitHub (no PC needed)](#7-build-the-apk-on-github-no-pc-needed)
+8. [Optional extras](#8-optional-extras)
+9. [Troubleshooting](#9-troubleshooting)
+10. [Tests](#10-tests)
 
-Not tested here (no Flutter SDK, no real Supabase project and no real models in this environment):
-* The Flutter app and console were written but **not compiled**, and `flutter test` (price engine vs the Python
-  engine, model-reply parsing, combining photos) has not been run here. Run `flutter analyze` first and expect a few small fixes.
-* Supabase-only parts (storage policies, realtime publication, pg_cron) were checked against a local stand-in only.
-* The real ONNX export and the match between server and PyTorch: `server/tools/parity_check.py` proves that on Colab.
+---
+
+## 1. What you need
+
+| Tool | Version | Notes |
+|---|---|---|
+| Flutter | **3.47 or newer**, stable channel | `flutter --version`. Built with 3.50. |
+| Android Studio | latest | Only for the Android SDK. In **SDK Manager → SDK Tools** install: Android SDK Command-line Tools, **NDK (Side by side)**, **CMake 3.22.1**. |
+| Java | 17 | Android Studio's bundled JDK is fine. |
+| An Android phone | Android 8+ | Settings → About phone → tap *Build number* 7 times → Developer options → **USB debugging** on. |
+| Chrome | any | For the admin console. |
+| A Supabase account | free | https://supabase.com |
+
+Check everything with:
+```bash
+flutter doctor
+flutter doctor --android-licenses   # accept all
+```
+
+## 2. Set up Supabase (once)
+
+1. **Create a project** at https://supabase.com (free plan, region Singapore or Mumbai is closest to Pakistan).
+2. **Database → Extensions** → enable **pg_cron**.
+3. **SQL Editor** → paste the **whole** of [`supabase/all_migrations.sql`](supabase/all_migrations.sql) → **Run**.
+   It creates the tables, security rules, storage buckets and marketplace functions.
+4. **Market prices** (for the price and the insights screen): run
+   [`supabase/seed/amis_market_prices.sql`](supabase/seed) and then
+   [`supabase/seed/set_todays_rate.sql`](supabase/seed) (edit today's rate in it first).
+5. **Sign-in by phone** — Authentication → Sign In / Providers → **Phone** → on.
+   Supabase asks for an SMS provider even though test numbers get no SMS: choose Twilio and enter placeholder
+   values (or a free Twilio trial). Under **Test Phone Numbers and OTPs** add:
+   ```
+   923001111111=123456, 923002222222=123456, 923003333333=123456
+   ```
+   (farmer, arthi, admin). Real numbers get no SMS on the free setup — use test numbers or email.
+6. **Sign-in by email** — Authentication → Sign In / Providers → **Email** → on, and turn **Confirm email OFF**
+   (the built-in mailer only sends ~2 emails/hour to your own team). Real emails later: `docs/EMAIL_LATER.md`.
+7. **Copy your keys** — Project Settings → **API Keys**: the **Project URL** and the **publishable** key
+   (`sb_publishable_...`). Never use the *secret* / *service_role* key in the app or on GitHub.
+
+## 3. Add your settings file
+
+The settings file is **not** in the repo (it is in `.gitignore`). Create **`app/config/dev.json`**
+(a template is in [`app/config/dev.example.json`](app/config/dev.example.json)):
+
+```json
+{
+  "SUPABASE_URL": "https://YOUR-PROJECT-REF.supabase.co",
+  "SUPABASE_ANON_KEY": "sb_publishable_...",
+  "MODEL_API_URL": "",
+  "MODEL_API_KEY": "",
+  "MODEL_IMAGE_FIELD": "image",
+  "ORS_API_KEY": "",
+  "FIREBASE_API_KEY": "",
+  "FIREBASE_APP_ID": "",
+  "FIREBASE_SENDER_ID": "",
+  "FIREBASE_PROJECT_ID": ""
+}
+```
+Only the first two are required. Empty values switch that feature to its free fallback
+(demo grader, straight-line distance, no push to a closed phone).
+
+## 4. Run on your phone
+
+Plug the phone in by USB, allow USB debugging on the phone, then:
+```bash
+git clone https://github.com/muhammadsamiirshad/DigiArht_App.git
+cd DigiArht_App/app
+flutter pub get
+flutter devices                                   # your phone should be listed
+flutter run --dart-define-from-file=config/dev.json
+```
+Always run commands **inside the `app` folder** (that is where `pubspec.yaml` is).
+
+`flutter run` makes a **debug** build, which is slow. To see the real speed:
+```bash
+flutter run --release --dart-define-from-file=config/dev.json
+```
+
+First use:
+* Farmer phone: sign in with `03001111111`, code `123456` → *Farmer*.
+* Arthi phone: `03002222222`, code `123456` → *Arthi* → Profile → KYC documents → send CNIC photos, then approve
+  it in the admin console (Verifications). An arthi can only bid after approval.
+* Testing both roles on **one** phone: the app allows one account per phone. In the admin console → Settings set
+  `one_account_per_phone` to `0` while testing, and back to `1` afterwards.
+
+## 5. Build the APK
+
+```bash
+cd app
+flutter build apk --release --split-per-abi --dart-define-from-file=config/dev.json
+```
+The APK is in `app/build/app/outputs/flutter-apk/`. Send **`app-arm64-v8a-release.apk`** (fits almost every phone
+since 2017). One APK for every phone: leave out `--split-per-abi` and send `app-release.apk`.
+
+Sharing on WhatsApp: attach it as a **Document**. On the other phone: tap it → allow *Install unknown apps* →
+Install. If Play Protect warns about an unknown developer: **More details → Install anyway**.
+The app talks to your Supabase project over the internet, so every installed copy sees the same listings and bids.
+Details: [`docs/SHARE_APK.md`](docs/SHARE_APK.md).
+
+## 6. Admin console
+
+Runs in Chrome from the same code:
+```bash
+cd app
+flutter run -d chrome -t lib/main_admin.dart --web-port 5000 --dart-define-from-file=config/dev.json
+```
+Sign in with `03003333333`, code `123456`. The first time it says "not an administrator": run this once in the
+Supabase SQL Editor, then sign in again:
+```sql
+insert into public.profiles (id, role, full_name)
+select id, 'admin', 'DigiArht Admin' from auth.users where phone = '923003333333'
+on conflict (id) do update set role = 'admin';
+```
+The console approves arthis' identity checks, enters today's mandi rate, suspends accounts and edits settings
+(deal window, penalties, support contacts, minimum app version, `one_account_per_phone`).
+
+## 7. Build the APK on GitHub (no PC needed)
+
+1. Repo → **Settings → Secrets and variables → Actions → New repository secret**:
+   `SUPABASE_URL`, `SUPABASE_ANON_KEY` (required); optional: `ORS_API_KEY`, `MODEL_API_URL`, `MODEL_API_KEY`,
+   `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_PROJECT_ID`.
+2. **Actions → Build APK → Run workflow** (it also runs on every push to `main` that changes `app/`).
+3. When it finishes: open the run → **Artifacts → digiarht-apk** → download the APK.
+
+## 8. Optional extras
+
+| Feature | Free service | Guide |
+|---|---|---|
+| Road distance in the freight calculator | OpenRouteService key → `ORS_API_KEY` | `docs/V3_SETUP.md` §3 |
+| Push notifications to a closed phone | Firebase + the `push` Edge Function | `docs/PUSH_SETUP.md` |
+| Real grading model | your FastAPI endpoint → `MODEL_API_URL` | `docs/MODEL_ENDPOINT.md` |
+| Confirmation / password-reset emails | Brevo SMTP (300 emails/day) | `docs/EMAIL_LATER.md` |
+
+## 9. Troubleshooting
+
+| Error | Fix |
+|---|---|
+| `No pubspec.yaml file found` | You are not in the `app` folder: `cd app`. |
+| `Unresolved reference 'util'` / `Properties` in `build.gradle.kts` | Put `import java.util.Properties` at the very top of `android/app/build.gradle.kts` and use `Properties()`. |
+| `NDK ... did not have a source.properties` / NDK missing | Android Studio → SDK Manager → SDK Tools → install **NDK (Side by side)**. |
+| `CMake '3.22.1' was not found` | SDK Manager → SDK Tools → tick *Show package details* → **CMake 3.22.1**. |
+| `CallbackToFutureAdapter` / camera_android_camerax compile error | `flutter pub add camera_android` |
+| `No such host is known (storage.googleapis.com)` / timeouts | Network problem; check internet / DNS and run again. |
+| `:app:minifyReleaseWithR8` … `Failed to load manifests` | `flutter clean`, `flutter pub get`, build again. Still failing: in `android/app/build.gradle.kts` → `buildTypes { release { ... } }` add `isMinifyEnabled = false` and `isShrinkResources = false` (keep the `signingConfig` line). |
+| Map says "Your location is needed" and Android never asks for location | The 5 `<uses-permission>` lines are missing from `android/app/src/main/AndroidManifest.xml` (INTERNET, CAMERA, ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION, POST_NOTIFICATIONS). Add them, `flutter clean`, run again. Indoors: turn on *Improve accuracy* in the phone's Location settings, or tap *Use Okara grain market for now*. |
+| "This phone already has an account" | One account per phone (FR-04). Use the existing account, another phone, or set `one_account_per_phone = 0` while testing. |
+| "Email sign-up is not open yet" | Turn **Confirm email OFF** in Supabase (step 2.6), or set up Brevo. |
+| Deleting a draft says "something went wrong" | Run `supabase/migrations/0011_draft_delete_fix.sql` (already inside `all_migrations.sql`). |
+| App opens on a "Missing settings" screen | `app/config/dev.json` is missing or you forgot `--dart-define-from-file=config/dev.json`. |
+| Warnings about *Kotlin Gradle Plugin (KGP)* | Only a warning about future Flutter versions; the build still works. |
+
+## 10. Tests
+
+```bash
+# app logic (price rules, reply parsing, freight, formats)
+cd app && flutter analyze && flutter test
+
+# database rules (needs a local PostgreSQL 16 + PostGIS, see supabase/tests/run_db_tests.sh)
+bash supabase/tests/run_db_tests.sh
+```
+
+## Docs
+
+| File | What |
+|---|---|
+| `docs/FRONTEND_SETUP.md` | The full first-time setup, step by step |
+| `docs/V3_SETUP.md` | Upgrading a v2 project to v3 |
+| `docs/DESIGN_MAP.md` | Every Stitch screen → its file, and what was left out and why |
+| `docs/SHARE_APK.md` | Sharing the APK and testing on two phones |
+| `docs/PUSH_SETUP.md` | Push notifications (Firebase + Edge Function) |
+| `docs/MODEL_ENDPOINT.md` | The grading model endpoint the app calls |
+| `docs/EMAIL_LATER.md` | Real emails with Brevo |
+| `docs/ARCHITECTURE.md` | How the parts fit, requirement → code |
+| `CHANGES_v3.md` | What changed in v3 |

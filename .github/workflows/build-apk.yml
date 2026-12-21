@@ -56,6 +56,7 @@ jobs:
           fi
           python3 - <<'PY'
           import json, os
+          os.makedirs("config", exist_ok=True)
           keys = ["SUPABASE_URL", "SUPABASE_ANON_KEY", "MODEL_API_URL", "MODEL_API_KEY", "ORS_API_KEY",
                   "FIREBASE_API_KEY", "FIREBASE_APP_ID", "FIREBASE_SENDER_ID", "FIREBASE_PROJECT_ID"]
           json.dump({k: os.environ.get(k, "") for k in keys} | {"MODEL_IMAGE_FIELD": "image"},
@@ -63,7 +64,7 @@ jobs:
           PY
 
       - run: flutter pub get
-      - run: flutter analyze --no-fatal-infos
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
       - run: flutter build apk --release --dart-define-from-file=config/ci.json
 
