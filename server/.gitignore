@@ -1,6 +1,0 @@
-models/*.onnx
-models_dummy/
-.env
-secrets/
-__pycache__/
-.pytest_cache/
