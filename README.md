@@ -166,13 +166,23 @@ Runs in Chrome from the same code:
 cd app
 flutter run -d chrome -t lib/main_admin.dart --web-port 5000 --dart-define-from-file=config/dev.json
 ```
+
+**Phone app and admin console together, one command** (Windows, inside `app`, phone plugged in):
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\run_all.ps1
+```
+The admin console opens in Chrome in its own window (http://localhost:5000) and the app installs on the phone in
+release mode; add `-DebugMode` for hot reload. In VS Code: Run and Debug → **App + admin console** → ▶ (pick the
+phone as the device in the status bar first).
 **Administrators.** An administrator is an account whose profile has the role `admin`. Nobody can make
 themselves one from the app; it is set in the Supabase SQL Editor. You can have as many as you need.
 
 1. Add the admin's number to the Supabase test numbers (step 2.5), e.g. `923000000000=123456`.
 2. Open the console and sign in once with `03000000000`, code `123456`. It says "not an administrator".
+   (Signing in on the phone app also works, but **do not pick Farmer or Arthi** there.)
 3. Supabase → SQL Editor → run [`supabase/admin/make_admin.sql`](supabase/admin/make_admin.sql) with that number.
-   Sign in again: you are in.
+   It must say "… is now an administrator". If it says "No account for … yet", do step 2 first.
+   Sign in again: you are in. The phone app then shows an "administrators use the console" screen.
 
 More admins: repeat with another number (or an email account). To take the rights away:
 [`supabase/admin/remove_admin.sql`](supabase/admin/remove_admin.sql).
@@ -249,6 +259,7 @@ app/                         Flutter app (Android) + admin console (Flutter web)
     l10n/                    every text in English and Urdu, grouped by screen area
   test/logic_test.dart       unit tests
   tools/check_strings.py     checks both string files have the same keys and placeholders
+  tools/run_all.ps1          starts the phone app and the admin console with one command
   config/dev.example.json    template for the (git-ignored) settings file
 supabase/
   migrations/                database, in order (0001...); all_migrations.sql = all of them in one file
