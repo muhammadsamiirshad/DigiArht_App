@@ -70,11 +70,11 @@ class SkeletonList extends StatelessWidget {
           for (var i = 0; i < count; i++)
             AppCard(
               margin: const EdgeInsets.only(bottom: 12),
-              child: Row(children: [
-                const SkeletonBox(height: 48, width: 48, radius: 24),
-                const SizedBox(width: 14),
+              child: const Row(children: [
+                SkeletonBox(height: 48, width: 48, radius: 24),
+                SizedBox(width: 14),
                 Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: const [
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     SkeletonBox(height: 16, width: 160),
                     SizedBox(height: 10),
                     SkeletonBox(height: 12),

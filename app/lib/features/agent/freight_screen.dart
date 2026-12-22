@@ -153,7 +153,7 @@ class _FreightScreenState extends ConsumerState<FreightScreen> {
             expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
             title: Text(context.tr('more_options'), style: TextStyle(color: c.primary, fontWeight: FontWeight.w600)),
             subtitle: Text('${context.tr(_trucks.firstWhere((t) => t.$2 == _truck, orElse: () => _trucks[1]).$1)} · '
-                '${context.tr('labour_loading')} ${rs(_d(_labour) ?? 0)}', style: TextStyle(color: c.textSecondary, fontSize: 12)),
+                '${context.tr('labour_loading')} ${rs(_num(_labour, 0, 1000000) ?? 0)}', style: TextStyle(color: c.textSecondary, fontSize: 12)),
             children: [
         const SizedBox(height: 12),
         _numField(_labour, context.tr('labour_loading'), prefix: 'Rs ', icon: Icons.engineering_outlined),
