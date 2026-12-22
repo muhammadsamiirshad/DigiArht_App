@@ -1,0 +1,40 @@
+{
+  // Run and Debug configurations for VS Code, for the repository folder (DigiArht_App).
+  // "App + admin console" starts both at once. Pick your phone as the device in the status bar first.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "DigiArht app (phone)",
+      "request": "launch",
+      "type": "dart",
+      "cwd": "app",
+      "program": "lib/main.dart",
+      "args": ["--dart-define-from-file=config/dev.json"]
+    },
+    {
+      "name": "DigiArht app (phone, release)",
+      "request": "launch",
+      "type": "dart",
+      "cwd": "app",
+      "program": "lib/main.dart",
+      "flutterMode": "release",
+      "args": ["--dart-define-from-file=config/dev.json"]
+    },
+    {
+      "name": "Admin console (Chrome)",
+      "request": "launch",
+      "type": "dart",
+      "cwd": "app",
+      "program": "lib/main_admin.dart",
+      "deviceId": "chrome",
+      "args": ["--dart-define-from-file=config/dev.json", "--web-port=5000"]
+    }
+  ],
+  "compounds": [
+    {
+      "name": "App + admin console",
+      "configurations": ["DigiArht app (phone)", "Admin console (Chrome)"],
+      "stopAll": true
+    }
+  ]
+}

@@ -172,8 +172,8 @@ flutter run -d chrome -t lib/main_admin.dart --web-port 5000 --dart-define-from-
 powershell -ExecutionPolicy Bypass -File tools\run_all.ps1
 ```
 The admin console opens in Chrome in its own window (http://localhost:5000) and the app installs on the phone in
-release mode; add `-DebugMode` for hot reload. In VS Code: Run and Debug → **App + admin console** → ▶ (pick the
-phone as the device in the status bar first).
+release mode; add `-DebugMode` for hot reload. In VS Code (open the repository folder, `DigiArht_App`): Run and Debug → **App + admin console** → ▶. Pick the
+phone as the device in the status bar first.
 **Administrators.** An administrator is an account whose profile has the role `admin`. Nobody can make
 themselves one from the app; it is set in the Supabase SQL Editor. You can have as many as you need.
 
