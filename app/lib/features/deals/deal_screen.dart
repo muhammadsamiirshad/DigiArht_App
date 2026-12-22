@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/features.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
@@ -133,10 +132,8 @@ class _DealScreenState extends ConsumerState<DealScreen> {
                       const SizedBox(height: 12),
                       InfoBanner(text: context.tr('contacts_closed'), icon: Icons.lock_outline, color: context.c.textSecondary),
                     ],
-                    if (Features.dealCompletion) ...[
-                      const SizedBox(height: 12),
-                      _journey(context, d),
-                    ],
+                    const SizedBox(height: 12),
+                    _journey(context, d),
                     if (d.reportReason != null) ...[
                       const SizedBox(height: 12),
                       InfoBanner(
@@ -144,7 +141,7 @@ class _DealScreenState extends ConsumerState<DealScreen> {
                     ],
                   ]),
                 ),
-      bottomNavigationBar: d == null || !d.isOpen || !Features.dealCompletion
+      bottomNavigationBar: d == null || !d.isOpen
           ? null
           : BottomActions(children: [
               if ((isFarmer && !d.farmerConfirmed) || (!isFarmer && !d.agentConfirmed))

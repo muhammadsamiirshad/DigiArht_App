@@ -11,13 +11,16 @@ import 'package:sensors_plus/sensors_plus.dart';
 
 import '../../core/photo_check.dart';
 import '../../core/theme.dart';
+import '../../grading/grading_api.dart';
 import '../../l10n/l10n.dart';
 import '../../state/providers.dart';
 import '../common/widgets.dart';
 
-/// One captured photo, ready to upload.
+/// A photo as the camera saved it ([original], sent to the grading API unchanged) and a smaller copy
+/// ([bytes], for the screen, the photo checks and the copy kept with the listing).
 class CapturedPhoto {
-  CapturedPhoto(this.bytes, this.capturedAt, this.deviceModel);
+  CapturedPhoto(this.original, this.bytes, this.capturedAt, this.deviceModel);
+  final Uint8List original;
   final Uint8List bytes;
   final DateTime capturedAt;
   final String? deviceModel;
@@ -26,13 +29,11 @@ class CapturedPhoto {
 /// UC-03, wireframe (a): the live camera only (FR-07: no gallery), a frame for the handful, a level that
 /// shows when the phone is held flat (the training photos were taken level), a counter of photos left
 /// (FR-08), and a check of each photo before it is accepted (FR-09). Returns the photos, or null.
-/// With [retakeIndex] it takes one photo to replace a rejected one.
 class CaptureScreen extends ConsumerStatefulWidget {
-  const CaptureScreen({super.key, this.listingId, this.retakeIndex, this.photoCount});
+  const CaptureScreen({super.key, this.listingId, this.photoCount});
   final String? listingId;
-  /// How many photos to take; default: photos_required from /config.
+  /// How many photos to take; default: the photos_required setting.
   final int? photoCount;
-  final int? retakeIndex;
 
   @override
   ConsumerState<CaptureScreen> createState() => _CaptureScreenState();
@@ -79,15 +80,14 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> with WidgetsBindi
         'high' => ResolutionPreset.high,
         'ultraHigh' => ResolutionPreset.ultraHigh,
         'max' => ResolutionPreset.max,
-        _ => ResolutionPreset.veryHigh,
+        'veryHigh' => ResolutionPreset.veryHigh,
+        _ => ResolutionPreset.max, // full camera resolution: the grading API was validated on unresized photos
       };
 
   Future<void> _start() async {
     try {
       final cfg = await ref.read(appConfigProvider.future);
-      _required = widget.retakeIndex != null
-          ? 1
-          : (widget.photoCount ?? (cfg['photos_required'] as num?)?.toInt() ?? 3);
+      _required = widget.photoCount ?? (cfg['photos_required'] as num?)?.toInt() ?? 3;
       _maxSide = (cfg['upload_max_side'] as num?)?.toInt() ?? 1600;
       _tolerance = (cfg['level_tolerance_deg'] as num?)?.toDouble() ?? 8;
       _checks = (cfg['photo_checks'] as Map?)?.cast<String, dynamic>();
@@ -142,17 +142,20 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> with WidgetsBindi
     });
     try {
       final file = await c.takePicture();
-      // upright, longest side about _maxSide, JPEG 90 (what tools/parity_check.py simulates)
+      var original = await file.readAsBytes();
+      if (original.length > GradingApi.maxUploadBytes) {
+        original = await GradingApi.shrinkForUpload(original);   // rare: very high-resolution cameras
+      }
+      // smaller copy for the screen, the photo checks and storage (longest side about _maxSide)
       final side = (_maxSide * 0.75).round();
-      final bytes = await FlutterImageCompress.compressWithFile(file.path,
-          minWidth: side, minHeight: side, quality: 90, format: CompressFormat.jpeg);
-      if (bytes == null) throw Exception('compress failed');
+      final bytes = await FlutterImageCompress.compressWithList(original,
+          minWidth: side, minHeight: side, quality: 85, format: CompressFormat.jpeg);
       final reasons = await PhotoCheck.run(bytes, _checks);
       if (reasons.isNotEmpty) {
         setState(() => _lastRejection = reasons);          // FR-09: ask for a retake
         return;
       }
-      setState(() => _photos.add(CapturedPhoto(bytes, DateTime.now(), _deviceModel)));
+      setState(() => _photos.add(CapturedPhoto(original, bytes, DateTime.now(), _deviceModel)));
       if (_photos.length == _required && mounted) Navigator.of(context).pop(_photos);
     } catch (e) {
       if (mounted) showError(context, e);
@@ -170,9 +173,8 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> with WidgetsBindi
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: Text(widget.retakeIndex != null
-            ? context.tr('retake_photo_n', {'n': widget.retakeIndex! + 1})
-            : context.tr('photo_n_of_m', {'n': _photos.length + 1 > _required ? _required : _photos.length + 1, 'm': _required})),
+        title: Text(context.tr('photo_n_of_m',
+            {'n': _photos.length + 1 > _required ? _required : _photos.length + 1, 'm': _required})),
         actions: [
           Center(
             child: Padding(

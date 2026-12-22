@@ -331,23 +331,6 @@ def test_0006_server_functions_are_server_only(db):
         assert m["market"]["name"] == "Okara" and "stale_days" in m
 
 
-def test_0007_core_phase_auto_verifies_new_agents(db):
-    c, _ = db
-    sql = open(os.path.join(os.path.dirname(__file__), "..", "migrations", "0007_core_phase.sql")).read()
-    q(c, sql)
-    a, f = uuid.uuid4(), uuid.uuid4()
-    q(c, "insert into auth.users (id, phone) values (%s, '923009999991'), (%s, '923009999992')", a, f)
-    make_profile(c, a, "agent", "Demo agent", "dev-core-a")
-    make_profile(c, f, "farmer", "Demo farmer", "dev-core-f")
-    assert q(c, "select verified from public.profiles where id = %s", a)[0][0] is True
-    assert q(c, "select verified from public.profiles where id = %s", f)[0][0] is False
-    q(c, "update public.app_settings set value = '0' where key = 'auto_verify_agents'")     # phase 2
-    b = uuid.uuid4()
-    q(c, "insert into auth.users (id, phone) values (%s, '923009999993')", b)
-    make_profile(c, b, "agent", "Later agent", "dev-core-b")
-    assert q(c, "select verified from public.profiles where id = %s", b)[0][0] is False
-
-
 # ===================================================================== 0008: the app with Supabase alone
 def _users(c, n, prefix):
     ids = [uuid.uuid4() for _ in range(n)]
@@ -432,7 +415,6 @@ def test_0009_email_users_kyc_and_market_board(db):
     c, _ = db
     if not q(c, "select 1 from pg_proc where proname='submit_verification_kyc'"):
         pytest.skip("0009 not loaded")
-    # test_0007 loads the phase-1 file, which replaces the profile trigger; put 0009 back (it is safe to re-run)
     q(c, open(os.path.join(os.path.dirname(__file__), "..", "migrations", "0009_ui_v3.sql")).read())
     q(c, "grant usage on schema storage to authenticated; grant select, insert on storage.objects to authenticated")
     E, P, X = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()

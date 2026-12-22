@@ -40,7 +40,7 @@ final appConfigProvider = FutureProvider<Map<String, dynamic>>((ref) async {
     return await ref.watch(repoProvider).appConfig();
   } catch (_) {
     return const {
-      'photos_required': 3, 'capture_preset': 'veryHigh', 'upload_max_side': 1600, 'min_bid_increment': 10,
+      'photos_required': 3, 'capture_preset': 'max', 'upload_max_side': 1600, 'min_bid_increment': 10,
       'level_tolerance_deg': 8,
     };
   }
@@ -109,6 +109,30 @@ class ThemeController extends StateNotifier<ThemeMode> {
 
 final themeModeProvider =
     StateNotifierProvider<ThemeController, ThemeMode>((ref) => ThemeController(ref.watch(prefsProvider)));
+
+/// Display size: how much of the screen one point of the design takes. Compact (the default) fits about
+/// 15 % more on every screen, like a higher-DPI display; Standard is the phone's own size.
+enum DisplaySize {
+  compact(0.86),
+  standard(1.0);
+
+  const DisplaySize(this.scale);
+  final double scale;
+}
+
+class DisplaySizeController extends StateNotifier<DisplaySize> {
+  DisplaySizeController(this._prefs)
+      : super(_prefs.getString('display_size') == 'standard' ? DisplaySize.standard : DisplaySize.compact);
+  final SharedPreferences _prefs;
+
+  Future<void> set(DisplaySize s) async {
+    await _prefs.setString('display_size', s.name);
+    state = s;
+  }
+}
+
+final displaySizeProvider = StateNotifierProvider<DisplaySizeController, DisplaySize>(
+    (ref) => DisplaySizeController(ref.watch(prefsProvider)));
 
 /// The agent's last freight inputs, kept on the phone (screen 16).
 class FreightPrefs {

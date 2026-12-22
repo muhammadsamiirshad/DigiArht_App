@@ -183,8 +183,12 @@ class _FarmerListingScreenState extends ConsumerState<FarmerListingScreen> {
             const SizedBox(height: 12),
             if (l.isGraded) GradeCard(grade: l.grade, qualityScore: l.qualityScore, flags: l.flags),
             if (_photoUrls.isNotEmpty) _photos(),
-            if (_price != null) ...[const SizedBox(height: 12), PriceCard(price: _price!)],
-            if (l.isGraded) ...[const SizedBox(height: 12), const ReferenceNotice()],
+            if (_price != null) ...[
+              const SizedBox(height: 12),
+              PriceCard(price: _price!),
+              if (_price!.outlook != null) ...[const SizedBox(height: 10), OutlookCard(outlook: _price!.outlook!)],
+            ],
+            if (l.isGraded) ...[const SizedBox(height: 12), GradeNotes(notes: _price?.notes ?? const [])],
           ];
     return Scaffold(
       appBar: AppBar(

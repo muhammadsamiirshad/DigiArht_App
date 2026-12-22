@@ -93,7 +93,7 @@ create table public.markets (
 );
 create index on public.markets using gist (location);
 
--- Stored price history (AMIS, DIR-04): loaded by server/tools/load_market_prices.py
+-- Stored price history (AMIS, DIR-04): loaded by supabase/seed/amis_market_prices.sql
 create table public.market_prices (
   id             uuid primary key default gen_random_uuid(),
   market_id      uuid not null references public.markets (id),

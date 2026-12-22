@@ -65,7 +65,7 @@ final agentPositionProvider = FutureProvider<GeoPoint>((ref) async {
   return GeoPoint(p.latitude, p.longitude);
 });
 
-/// Active listings within the radius (rpc nearby_listings: quantity, grade and distance on the server).
+/// Active listings within the radius (rpc nearby_listings: quantity, grade and distance worked out in the database).
 final nearbyProvider = FutureProvider<List<MarketListing>>((ref) async {
   final f = ref.watch(nearbyFilterProvider.select((f) => (f.radiusKm, f.minMun, f.grades)));
   final pos = await ref.watch(agentPositionProvider.future);

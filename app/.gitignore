@@ -4,3 +4,7 @@ config/dev.json
 config/prod.json
 android/local.properties
 *.iml
+android/key.properties
+*.jks
+*.keystore
+android/app/google-services.json

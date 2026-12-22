@@ -1,5 +1,5 @@
 import 'package:digiarht/data/models.dart';
-import 'package:digiarht/grading/model_client.dart';
+import 'package:digiarht/grading/grading_api.dart';
 import 'package:digiarht/grading/price_engine.dart';
 import 'package:digiarht/core/format.dart';
 import 'package:digiarht/core/routing.dart';
@@ -51,8 +51,8 @@ void main() {
     expect(pending.submissionStatus, 'pending');
   });
 
-  // ---------------------------------------------------------------- price engine = price_rules.py / server
-  // Expected values computed with server/app/price/service.py on the same inputs (2026-12-16).
+  // ---------------------------------------------------------------- price engine = the API's price-engine-v1
+  // Expected values computed with the Python price rules (price_rules.py) on the same inputs (2026-12-16).
   final outlook = Outlook({
     'version': 'outlook-v1', 'market': 'Okara', 'data_from': '2018-01-01', 'data_to': '2026-07-01',
     'monthly_mean_log_change': {'1': -0.0271, '2': 0.02948, '3': 0.0527, '4': 0.03034, '5': -0.03816, '6': -0.11465,
@@ -63,7 +63,7 @@ void main() {
     'rate': {'id': 'r1', 'rate_low': 2300, 'rate_high': 2600, 'rate_date': '2026-12-15'}, 'stored': null, 'stale_days': 2});
   final today = DateTime(2026, 12, 16);
 
-  test('price rules match the Python price engine', () {
+  test('price rules match the API price engine', () {
     final cases = <List<Object?>>[
       [{'good': .90, 'medium': .08, 'moldy': .02}, 'good', 9.5, 2300, 2600, false],
       [{'good': .10, 'medium': .85, 'moldy': .05}, 'medium', 6.7, 1794, 2299, false],
@@ -98,37 +98,70 @@ void main() {
     expect((e['factors'] as List).any((f) => f['key'] == 'older_data' && f['days_old'] == 6), true);
   });
 
-  // ---------------------------------------------------------------- reading the model endpoint's reply
-  test('model reply: probabilities in many shapes', () {
-    final a = parseModelReply({'grade': 'Good', 'probabilities': {'Good': 0.8, 'Medium': 0.15, 'Moldy': 0.05},
-      'model_version': 'grading-v2-fold0', 'escalated': true});
-    expect([a.grade, a.probs['good'], a.modelVersion, a.escalated], ['good', 0.8, 'grading-v2-fold0', true]);
-    final b = parseModelReply({'result': {'label': 'C', 'probs': {'A': 10, 'B': 20, 'C': 70}}});    // percentages, nested
-    expect([b.grade, b.probs['moldy']], ['moldy', closeTo(0.7, 1e-9)]);
-    final c = parseModelReply({'scores': [0.1, 0.7, 0.2]});
-    expect(c.grade, 'medium');
-    final d = parseModelReply({'prediction': 'mouldy', 'confidence': 0.9});                        // label only
-    expect([d.grade, d.probs['moldy'], d.probsEstimated], ['moldy', 1.0, true]);
-    final e = parseModelReply({'grade': 'B', 'probabilities': {'A': .2, 'B': .7, 'C': .1},
-      'price_today': {'low': 1794, 'high': 2299}, 'outlook_3_months': {'expected_change_pct': 5.7}});
-    expect([e.price?['low'], e.price?['high'], e.outlook?['expected_change_pct']], [1794, 2299, 5.7]);
-    expect(() => parseModelReply({'status': 'ok'}), throwsA(isA<Exception>()));
+  // ---------------------------------------------------------------- the grading API's reply (digiarht-api-1)
+  // The documented example reply (docs/MODEL_ENDPOINT.md).
+  final apiReply = {
+    'ok': true,
+    'grade': 'good',
+    'grade_letter': 'A',
+    'confidence': 0.9961,
+    'uncertain': false,
+    'mold_warning': false,
+    'probs': {'good': 0.9961, 'medium': 0.0039, 'moldy': 0.0},
+    'quality_score': 10.0,
+    'price': {
+      'grades_in_range': ['A'],
+      'price_today': {'low': 2300, 'high': 2600, 'text': 'Rs 2,300 - 2,600 per 40 kg'},
+      'rate_used': {'low': 2300.0, 'high': 2600.0, 'date': '2026-12-22', 'is_stale': false},
+      'outlook_3_months': {
+        'expected_change_pct': 5.7,
+        'range80_pct': [-11.2, 22.5],
+        'price_range_in_3_months': {'low': 2042, 'high': 3185},
+        'note': 'Seasonal outlook based on past years at Okara (AMIS monthly data). Not a guaranteed future price.',
+      },
+    },
+    'notes': [
+      'Reference estimate only. Not a certified grade or a guaranteed price.',
+      'Price within the Good range depends mainly on moisture, which a photo cannot measure.',
+    ],
+    'grading_details': {'path': 'fast'},
+    'api_version': 'digiarht-api-1',
+  };
+
+  test('grading API reply is read field by field', () {
+    final p = PhotoGrade.fromApi(apiReply);
+    expect([p.grade, p.qualityScore, p.uncertain, p.moldWarning, p.version], ['good', 10.0, false, false, 'digiarht-api-1']);
+    expect(p.probs['good'], closeTo(0.9961, 1e-9));
+    expect(p.notes.length, 2);
+    expect([p.price?['low'], p.price?['high']], [2300, 2600]);
+    expect(p.outlook?['expected_change_pct'], 5.7);
+    final moldy = PhotoGrade.fromApi({...apiReply, 'grade': 'moldy', 'mold_warning': true, 'uncertain': true,
+      'probs': {'good': 0, 'medium': 0.3, 'moldy': 0.7}, 'price': null});
+    expect([moldy.grade, moldy.moldWarning, moldy.uncertain, moldy.price], ['moldy', true, true, null]);
+    expect(() => PhotoGrade.fromApi({'ok': true}), throwsA(isA<Exception>()));
   });
 
   test('FR-32: photos are combined by averaging their probabilities', () {
     final g = CombinedGrade([
-      PhotoGrade(probs: {'good': .9, 'medium': .1, 'moldy': 0}, grade: 'good'),
-      PhotoGrade(probs: {'good': .3, 'medium': .6, 'moldy': .1}, grade: 'medium'),
-      PhotoGrade(probs: {'good': .6, 'medium': .3, 'moldy': .1}, grade: 'good'),
-    ], demo: false);
+      PhotoGrade(probs: {'good': .9, 'medium': .1, 'moldy': 0}, grade: 'good', notes: ['a', 'b']),
+      PhotoGrade(probs: {'good': .3, 'medium': .6, 'moldy': .1}, grade: 'medium', notes: ['a']),
+      PhotoGrade(probs: {'good': .6, 'medium': .3, 'moldy': .1}, grade: 'good', version: 'digiarht-api-1'),
+    ]);
     expect(g.grade, 'good');
     expect(g.probs['good'], closeTo(0.6, 1e-9));
     expect(g.qualityScore, 8.2);                                    // 10 x (0.6 + 0.67 x 0.3333) = 8.23
     expect(g.flags['photos_disagree'], true);
     expect(g.flags['low_confidence'], false);
-    expect(g.modelVersion, 'model-api');
-    expect(CombinedGrade([PhotoGrade(probs: {'good': 1, 'medium': 0, 'moldy': 0}, grade: 'good')], demo: true)
-        .flags['demo'], true);
+    expect(g.notes, ['a', 'b']);                                    // every note once, in order
+    expect(g.modelVersion, 'digiarht-api-1');
+    final unsure = CombinedGrade([PhotoGrade(probs: {'good': 1, 'medium': 0, 'moldy': 0}, grade: 'good', uncertain: true)]);
+    expect(unsure.flags['low_confidence'], true);                   // any uncertain photo makes the grade uncertain
+  });
+
+  test('the app price rules give the API example (2300-2600, +5.7 %)', () {
+    final p = PhotoGrade.fromApi(apiReply);
+    final e = PriceEngine.estimate(p.probs, rate, outlook, today: today);
+    expect([e['price_low'], e['price_high']], [p.price?['low'], p.price?['high']]);
   });
 
   // ---------------------------------------------------------------- v3 screens

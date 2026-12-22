@@ -11,13 +11,13 @@ Final-year project, UET Lahore. Follows design document v11 and the Stitch UI de
 |---|---|---|
 | `app/` | Android app (farmer + arthi) and the admin console (`lib/main_admin.dart`, runs in Chrome) | Flutter, Riverpod, Supabase, OpenStreetMap, OpenRouteService, FCM |
 | `supabase/` | Database: tables, security rules, marketplace functions, tests, `push` Edge Function | PostgreSQL + PostGIS, row-level security, Deno |
-| `server/` | Grading / price server for later (not needed to run the app) | FastAPI, ONNX Runtime |
 | `docs/` | Detailed guides (list at the end) | |
 
-Everything runs on **free plans**: Supabase, OpenStreetMap, OpenRouteService, Firebase Cloud Messaging.
+Grading runs on the team's **DigiArht grading API** (Hugging Face Space, `digiarht-api-1`), see
+[`docs/GRADING_API.md`](docs/GRADING_API.md).
 
-> **Grading model:** until the model endpoint is connected, a demo grader stands in and every result is marked
-> **DEMO**. Settings → Grading model lets you choose which grade the demo gives. See `docs/MODEL_ENDPOINT.md`.
+Everything runs on **free plans**: Supabase, Hugging Face Spaces, OpenStreetMap, OpenRouteService, Firebase Cloud
+Messaging.
 
 ---
 
@@ -82,9 +82,8 @@ The settings file is **not** in the repo (it is in `.gitignore`). Create **`app/
 {
   "SUPABASE_URL": "https://YOUR-PROJECT-REF.supabase.co",
   "SUPABASE_ANON_KEY": "sb_publishable_...",
-  "MODEL_API_URL": "",
-  "MODEL_API_KEY": "",
-  "MODEL_IMAGE_FIELD": "image",
+  "MODEL_API_URL": "https://jackmuller7007-usbro.hf.space",
+  "MODEL_API_KEY": "the grading API key (ask Zain)",
   "ORS_API_KEY": "",
   "FIREBASE_API_KEY": "",
   "FIREBASE_APP_ID": "",
@@ -92,8 +91,12 @@ The settings file is **not** in the repo (it is in `.gitignore`). Create **`app/
   "FIREBASE_PROJECT_ID": ""
 }
 ```
-Only the first two are required. Empty values switch that feature to its free fallback
-(demo grader, straight-line distance, no push to a closed phone).
+Required: the two Supabase values and **`MODEL_API_KEY`** (without it the app cannot grade). The rest are optional:
+empty values fall back to straight-line distance and no push to a closed phone.
+
+> **Never commit `dev.json` or paste the API key into any file in the repo.** It is git-ignored for that reason.
+> The key is built into the APK, where it can be pulled out, so it is only a basic gate; if it leaks, change it on
+> the Space and rebuild.
 
 ## 4. Run on your phone
 
@@ -125,6 +128,8 @@ First use:
 cd app
 flutter build apk --release --split-per-abi --dart-define-from-file=config/dev.json
 ```
+The app id is **`pk.edu.uet.digiarht`** (from version 1.2.0; earlier test builds were `com.example.digiarht`).
+Android treats them as two different apps, so **uninstall the old DigiArht** before installing this one.
 The APK is in `app/build/app/outputs/flutter-apk/`. Send **`app-arm64-v8a-release.apk`** (fits almost every phone
 since 2017). One APK for every phone: leave out `--split-per-abi` and send `app-release.apk`.
 
@@ -132,6 +137,25 @@ Sharing on WhatsApp: attach it as a **Document**. On the other phone: tap it →
 Install. If Play Protect warns about an unknown developer: **More details → Install anyway**.
 The app talks to your Supabase project over the internet, so every installed copy sees the same listings and bids.
 Details: [`docs/SHARE_APK.md`](docs/SHARE_APK.md).
+
+### Release signing (for the Play Store, or so updates always install over each other)
+
+Without this the APK is signed with your PC's debug key: fine for WhatsApp sharing, but an APK built on another PC
+(or on GitHub) cannot update it, and the Play Store refuses it. Once:
+```bash
+keytool -genkey -v -keystore android/app/upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+```
+Then create **`app/android/key.properties`** (git-ignored):
+```
+storePassword=the password you chose
+keyPassword=the password you chose
+keyAlias=upload
+storeFile=upload-keystore.jks
+```
+Every `flutter build apk --release` / `flutter build appbundle --release` is now signed with it. **Back up the
+`.jks` file and the passwords**: if they are lost, the app can never be updated on Play. Never commit them
+(both are in `.gitignore`). For the Play Store build an App Bundle:
+`flutter build appbundle --release --dart-define-from-file=config/dev.json`.
 
 ## 6. Admin console
 
@@ -153,8 +177,10 @@ The console approves arthis' identity checks, enters today's mandi rate, suspend
 ## 7. Build the APK on GitHub (no PC needed)
 
 1. Repo → **Settings → Secrets and variables → Actions → New repository secret**:
-   `SUPABASE_URL`, `SUPABASE_ANON_KEY` (required); optional: `ORS_API_KEY`, `MODEL_API_URL`, `MODEL_API_KEY`,
-   `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_PROJECT_ID`.
+   `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `MODEL_API_KEY` (required); optional: `ORS_API_KEY`,
+   `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_PROJECT_ID`, and `MODEL_API_URL` only if
+   the grading API moves. Release signing (optional): `KEYSTORE_BASE64` (the output of
+   `base64 -w0 upload-keystore.jks`), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
 2. **Actions → Build APK → Run workflow** (it also runs on every push to `main` that changes `app/`).
 3. When it finishes: open the run → **Artifacts → digiarht-apk** → download the APK.
 
@@ -162,9 +188,8 @@ The console approves arthis' identity checks, enters today's mandi rate, suspend
 
 | Feature | Free service | Guide |
 |---|---|---|
-| Road distance in the freight calculator | OpenRouteService key → `ORS_API_KEY` | `docs/V3_SETUP.md` §3 |
+| Road distance in the freight calculator | OpenRouteService: https://openrouteservice.org/dev/#/signup → Dashboard → Tokens → create (2,000 routes/day) → `ORS_API_KEY`. Without it: 1.3 × straight line, said on screen. | – |
 | Push notifications to a closed phone | Firebase + the `push` Edge Function | `docs/PUSH_SETUP.md` |
-| Real grading model | your FastAPI endpoint → `MODEL_API_URL` | `docs/MODEL_ENDPOINT.md` |
 | Confirmation / password-reset emails | Brevo SMTP (300 emails/day) | `docs/EMAIL_LATER.md` |
 
 ## 9. Troubleshooting
@@ -177,7 +202,10 @@ The console approves arthis' identity checks, enters today's mandi rate, suspend
 | `CMake '3.22.1' was not found` | SDK Manager → SDK Tools → tick *Show package details* → **CMake 3.22.1**. |
 | `CallbackToFutureAdapter` / camera_android_camerax compile error | `flutter pub add camera_android` |
 | `No such host is known (storage.googleapis.com)` / timeouts | Network problem; check internet / DNS and run again. |
-| `:app:minifyReleaseWithR8` … `Failed to load manifests` | `flutter clean`, `flutter pub get`, build again. Still failing: in `android/app/build.gradle.kts` → `buildTypes { release { ... } }` add `isMinifyEnabled = false` and `isShrinkResources = false` (keep the `signingConfig` line). |
+| `:app:minifyReleaseWithR8` … `Failed to load manifests` | Already fixed in `android/app/build.gradle.kts` (shrinking off). If it comes back: `flutter clean`, `flutter pub get`, build again. |
+| Grading says "update the app" | The build has a wrong or missing `MODEL_API_KEY`. Fix `config/dev.json` and rebuild. |
+| Grading says "server is starting" / takes a minute | The free Space was asleep. It wakes on the first request; try again after a minute. Settings → Grading service shows its state. |
+| Screens look too small or too big | Profile → Settings → Display size: *Compact* (default, more on screen) or *Standard*. |
 | Map says "Your location is needed" and Android never asks for location | The 5 `<uses-permission>` lines are missing from `android/app/src/main/AndroidManifest.xml` (INTERNET, CAMERA, ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION, POST_NOTIFICATIONS). Add them, `flutter clean`, run again. Indoors: turn on *Improve accuracy* in the phone's Location settings, or tap *Use Okara grain market for now*. |
 | "This phone already has an account" | One account per phone (FR-04). Use the existing account, another phone, or set `one_account_per_phone = 0` while testing. |
 | "Email sign-up is not open yet" | Turn **Confirm email OFF** in Supabase (step 2.6), or set up Brevo. |
@@ -188,7 +216,7 @@ The console approves arthis' identity checks, enters today's mandi rate, suspend
 ## 10. Tests
 
 ```bash
-# app logic (price rules, reply parsing, freight, formats)
+# app logic (grading API reply, combining photos, price rules, freight, formats)
 cd app && flutter analyze && flutter test
 
 # database rules (needs a local PostgreSQL 16 + PostGIS, see supabase/tests/run_db_tests.sh)
@@ -199,12 +227,10 @@ bash supabase/tests/run_db_tests.sh
 
 | File | What |
 |---|---|
-| `docs/FRONTEND_SETUP.md` | The full first-time setup, step by step |
-| `docs/V3_SETUP.md` | Upgrading a v2 project to v3 |
+| `docs/GRADING_API.md` | The grading API: what the app sends, retries, how results and prices are shown |
 | `docs/DESIGN_MAP.md` | Every Stitch screen → its file, and what was left out and why |
 | `docs/SHARE_APK.md` | Sharing the APK and testing on two phones |
 | `docs/PUSH_SETUP.md` | Push notifications (Firebase + Edge Function) |
-| `docs/MODEL_ENDPOINT.md` | The grading model endpoint the app calls |
 | `docs/EMAIL_LATER.md` | Real emails with Brevo |
 | `docs/ARCHITECTURE.md` | How the parts fit, requirement → code |
-| `CHANGES_v3.md` | What changed in v3 |
+| `CHANGELOG.md` | What changed in each version |

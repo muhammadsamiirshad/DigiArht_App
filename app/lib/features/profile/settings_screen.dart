@@ -5,14 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/env.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
-import '../../grading/demo_grader.dart';
+import '../../grading/grading_api.dart';
 import '../../l10n/l10n.dart';
 import '../../state/providers.dart';
 import '../auth/sign_in_screen.dart' show normalisePkPhone;
 import '../common/widgets.dart';
 import 'profile_tab.dart' show showSignOutSheet;
 
-final _modelReachableProvider = FutureProvider.autoDispose<bool>((ref) => ref.watch(repoProvider).modelReachable());
+final _modelHealthProvider = FutureProvider.autoDispose<ApiHealth?>((ref) => ref.watch(repoProvider).modelHealth());
 
 /// Screen 42: appearance, language (FR-03), my details, the grading model's status, about.
 class SettingsScreen extends ConsumerWidget {
@@ -22,6 +22,7 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
     final mode = ref.watch(themeModeProvider);
+    final size = ref.watch(displaySizeProvider);
     final p = ref.watch(profileProvider).valueOrNull;
     final version = ref.watch(appVersionProvider).valueOrNull ?? '';
 
@@ -33,6 +34,23 @@ class SettingsScreen extends ConsumerWidget {
           borderColor: on ? c.primary : null,
           color: on ? c.primaryMuted.withValues(alpha: .35) : null,
           onTap: () => ref.read(themeModeProvider.notifier).set(m),
+          child: Column(children: [
+            Icon(icon, color: on ? c.primary : c.textSecondary),
+            const SizedBox(height: 6),
+            Text(label, style: TextStyle(fontWeight: FontWeight.w600, color: on ? c.primary : c.text, fontSize: 13)),
+          ]),
+        ),
+      );
+    }
+
+    Widget sizeOption(DisplaySize s, IconData icon, String label) {
+      final on = size == s;
+      return Expanded(
+        child: AppCard(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          borderColor: on ? c.primary : null,
+          color: on ? c.primaryMuted.withValues(alpha: .35) : null,
+          onTap: () => ref.read(displaySizeProvider.notifier).set(s),
           child: Column(children: [
             Icon(icon, color: on ? c.primary : c.textSecondary),
             const SizedBox(height: 6),
@@ -67,6 +85,12 @@ class SettingsScreen extends ConsumerWidget {
           themeOption(ThemeMode.dark, Icons.dark_mode_outlined, context.tr('theme_dark')),
           const SizedBox(width: 10),
           themeOption(ThemeMode.light, Icons.light_mode_outlined, context.tr('theme_light')),
+        ]),
+        SectionTitle(context.tr('display_size')),
+        Row(children: [
+          sizeOption(DisplaySize.compact, Icons.zoom_out, context.tr('display_compact')),
+          const SizedBox(width: 10),
+          sizeOption(DisplaySize.standard, Icons.zoom_in, context.tr('display_standard')),
         ]),
         SectionTitle(context.tr('language')),
         AppCard(
@@ -106,25 +130,21 @@ class SettingsScreen extends ConsumerWidget {
         ],
         SectionTitle(context.tr('grading_model')),
         AppCard(
-          child: Env.modelConnected
-              ? ref.watch(_modelReachableProvider).when(
+          child: !Env.modelConnected
+              ? _modelRow(context, Icons.error_outline, c.danger, context.tr('model_not_set'))
+              : ref.watch(_modelHealthProvider).when(
                     loading: () => Row(children: [
                       const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
                       const SizedBox(width: 12),
                       Text(context.tr('model_checking')),
                     ]),
-                    error: (_, __) => _modelRow(context, false),
-                    data: (ok) => _modelRow(context, ok),
-                  )
-              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    const DemoTag(),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text(context.tr('model_demo_mode'), style: TextStyle(color: c.textSecondary))),
-                  ]),
-                  const SizedBox(height: 12),
-                  const _DemoModePicker(),
-                ]),
+                    error: (_, __) => _modelRow(context, Icons.error_outline, c.danger, context.tr('model_unreachable')),
+                    data: (h) => h == null
+                        ? _modelRow(context, Icons.error_outline, c.danger, context.tr('model_unreachable'))
+                        : h.ready
+                            ? _modelRow(context, Icons.check_circle, c.success, context.tr('model_ready'))
+                            : _modelRow(context, Icons.hourglass_top, c.warning, context.tr('model_starting')),
+                  ),
         ),
         SectionTitle(context.tr('about')),
         AppCard(
@@ -150,12 +170,10 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _modelRow(BuildContext context, bool ok) => Row(children: [
-        Icon(ok ? Icons.check_circle : Icons.error_outline, color: ok ? context.c.success : context.c.danger),
+  Widget _modelRow(BuildContext context, IconData icon, Color color, String text) => Row(children: [
+        Icon(icon, color: color),
         const SizedBox(width: 12),
-        Expanded(
-            child: Text(context.tr(ok ? 'model_connected' : 'model_unreachable',
-                {'host': Uri.tryParse(Env.modelApiUrl)?.host ?? ''}))),
+        Expanded(child: Text(text)),
       ]);
 
   Future<void> _edit(BuildContext context, WidgetRef ref, String field, String current) async {
@@ -200,26 +218,4 @@ class SettingsScreen extends ConsumerWidget {
       if (context.mounted) showError(context, e);
     }
   }
-}
-
-/// Which grade the demo grader gives (only while no model is connected), so a demo can show all three.
-class _DemoModePicker extends ConsumerStatefulWidget {
-  const _DemoModePicker();
-  @override
-  ConsumerState<_DemoModePicker> createState() => _DemoModePickerState();
-}
-
-class _DemoModePickerState extends ConsumerState<_DemoModePicker> {
-  @override
-  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final m in DemoGrader.modes)
-          ChoiceChip(
-            label: Text(context.tr('demo_mode_$m')),
-            selected: DemoGrader.mode == m,
-            onSelected: (_) async {
-              setState(() => DemoGrader.mode = m);
-              await ref.read(prefsProvider).setString('demo_mode', m);
-            },
-          ),
-      ]);
 }

@@ -1,8 +1,9 @@
 # Builds the DigiArht Android APK on GitHub's servers (free for private repos within the monthly minutes).
 # Repo → Settings → Secrets and variables → Actions → New repository secret:
-#   SUPABASE_URL, SUPABASE_ANON_KEY            (required)
-#   MODEL_API_URL, MODEL_API_KEY, ORS_API_KEY, FIREBASE_API_KEY, FIREBASE_APP_ID, FIREBASE_SENDER_ID,
-#   FIREBASE_PROJECT_ID  (optional; leave unset until you have them)
+#   SUPABASE_URL, SUPABASE_ANON_KEY, MODEL_API_KEY       (required: without MODEL_API_KEY grading cannot work)
+#   ORS_API_KEY, FIREBASE_API_KEY, FIREBASE_APP_ID, FIREBASE_SENDER_ID, FIREBASE_PROJECT_ID   (optional)
+#   MODEL_API_URL         (optional: only if the grading API moves; the app knows the current address)
+#   KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD   (optional: release signing, README §5)
 # Then: Actions → Build APK → Run workflow. The APK is under the finished run → Artifacts → digiarht-apk.
 name: Build APK
 
@@ -31,14 +32,6 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Android project (only if android/ is not in the repo)
-        run: |
-          if [ ! -d android ]; then
-            flutter create --org pk.edu.uet --project-name digiarht --platforms android,web .
-            python3 tools/patch_android.py
-            rm -f test/widget_test.dart
-          fi
-
       - name: Settings
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -51,17 +44,34 @@ jobs:
           FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "::error::Add the SUPABASE_URL and SUPABASE_ANON_KEY secrets first"; exit 1
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ] || [ -z "$MODEL_API_KEY" ]; then
+            echo "::error::Add the SUPABASE_URL, SUPABASE_ANON_KEY and MODEL_API_KEY secrets first"; exit 1
           fi
           python3 - <<'PY'
           import json, os
           os.makedirs("config", exist_ok=True)
           keys = ["SUPABASE_URL", "SUPABASE_ANON_KEY", "MODEL_API_URL", "MODEL_API_KEY", "ORS_API_KEY",
                   "FIREBASE_API_KEY", "FIREBASE_APP_ID", "FIREBASE_SENDER_ID", "FIREBASE_PROJECT_ID"]
-          json.dump({k: os.environ.get(k, "") for k in keys} | {"MODEL_IMAGE_FIELD": "image"},
-                    open("config/ci.json", "w"))
+          cfg = {k: os.environ.get(k, "") for k in keys}
+          if not cfg["MODEL_API_URL"]:
+              del cfg["MODEL_API_URL"]          # use the address built into the app
+          json.dump(cfg, open("config/ci.json", "w"))
           PY
+
+      - name: Release signing (only if the keystore secrets are set)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+            printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n" \
+              "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+          else
+            echo "No keystore secrets: the APK is signed with the debug key (fine for sharing, not for Play)."
+          fi
 
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings

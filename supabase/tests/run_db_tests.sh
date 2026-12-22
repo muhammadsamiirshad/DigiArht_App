@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Local database tests (Linux/WSL with PostgreSQL 16 + PostGIS installed).
-# Creates a throwaway database "dg_test", loads the Supabase stand-in and migrations 0001-0004, 0006, 0008 and 0009, runs pytest.
+# Creates a throwaway database "dg_test", loads the Supabase stand-in and migrations 0001-0004, 0006 and 0008-0011
+# (0005 needs pg_cron, which only Supabase has), then runs pytest.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DB=${DB:-dg_test}

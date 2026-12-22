@@ -1,4 +1,4 @@
-/// Data read from Supabase and the server. Field names follow the database (design document Fig. 4.18).
+/// Data read from Supabase. Field names follow the database (design document Fig. 4.18).
 library;
 
 DateTime? _dt(dynamic v) => v == null ? null : DateTime.parse(v as String);
@@ -167,7 +167,7 @@ class GradeFlags {
   final bool lowConfidence;
   final bool moldWarning;
   final bool photosDisagree;
-  /// Graded by the built-in demo grader, not by the model (shown as DEMO everywhere).
+  /// Test data graded before the live grading API existed (shown with a DEMO tag so it is never taken as real).
   final bool demo;
 
   factory GradeFlags.fromMap(dynamic m) {
@@ -393,6 +393,7 @@ class GradingResult {
   String get modelVersion => raw['model_version'] as String;
   List<Map<String, dynamic>> get samples =>
       ((raw['sample_results'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+  List<String> get notes => ((raw['notes'] as List?) ?? const []).whereType<String>().toList();
 }
 
 /// Reply of POST /listings/{id}/price, also stored as price_estimates.result.
@@ -412,4 +413,7 @@ class PriceEstimate {
       ((raw['factors'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
   List<String> get noteKeys => ((raw['note_keys'] as List?) ?? const []).cast<String>();
   Map<String, dynamic>? get outlook => raw['outlook'] == null ? null : Map<String, dynamic>.from(raw['outlook'] as Map);
+
+  /// The grading API's notes (required disclaimers), saved with the estimate.
+  List<String> get notes => ((raw['notes'] as List?) ?? const []).whereType<String>().toList();
 }

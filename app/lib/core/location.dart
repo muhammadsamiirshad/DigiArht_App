@@ -16,7 +16,7 @@ Future<Position> currentPosition() async {
   try {
     p = await Geolocator.checkPermission();
   } catch (e) {
-    // the Android project lacks <uses-permission ... ACCESS_FINE_LOCATION> (docs/V3_SETUP.md, step 0)
+    // the Android project lacks <uses-permission ... ACCESS_FINE_LOCATION> (README, Troubleshooting)
     if ('$e'.contains('PermissionDefinitionsNotFound') || '$e'.contains('manifest')) {
       throw LocationException('LOCATION_NOT_IN_MANIFEST');
     }

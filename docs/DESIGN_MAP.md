@@ -33,7 +33,7 @@ Rule used: **the design decides the look, the design document decides what the a
 | 30–31 | Create listing 1–2 | `features/farmer/create_listing_screen.dart` | Quantity entered in **mun, saved in kg**; reserve price; GPS on an OSM mini-map; landmark |
 | 32 | AI capture | `features/farmer/capture_screen.dart` | 3 live photos, level indicator, photo checks (FR-07–FR-09) |
 | 33 | Processing | `features/farmer/grading_screen.dart` → `_ProcessingView` | Real phases only (grading, combining, price) |
-| 34 | Quality + price result | `grading_screen.dart` → `GradeCard`, `PriceCard` | Certificate, fair price, "Why this price", 3-month outlook |
+| 34 | Quality + price result | `grading_screen.dart` → `GradeCard`, `PriceCard`, `OutlookCard`, `GradeNotes` | Certificate with uncertain / mold badges, fair price range (Okara, per 40 kg), "Why this price", 3-month outlook as its own card, every API note |
 | 35 | Listing live | `features/farmer/farmer_listing_screen.dart` | Live bid stream without refreshing (FR-14) |
 | 36 | Accept bid confirmation | `farmer_listing_screen.dart` → `AcceptBidScreen` | Window length read from settings (FR-24) |
 | 37 | Farmer deal fulfilment | `deal_screen.dart` | Buyer contact, confirm, report non-fulfilment (FR-26) |

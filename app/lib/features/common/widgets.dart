@@ -332,7 +332,7 @@ class StatusPill extends StatelessWidget {
       );
 }
 
-/// The purple DEMO tag on everything graded by the demo grader.
+/// The purple DEMO tag on old test grades made before the live grading API (GradeFlags.demo).
 class DemoTag extends StatelessWidget {
   const DemoTag({super.key, this.small = false});
   final bool small;
@@ -648,7 +648,7 @@ String statusText(BuildContext context, String status) => context.tr('status_$st
 
 String transportText(BuildContext context, String t) => context.tr('transport_$t');
 
-/// Pill "Grade A · 8.8" in the grade's colour, with the DEMO tag when the demo grader graded it.
+/// Pill "Grade A · 8.8" in the grade's colour, with the DEMO tag on old test grades.
 class GradeBadge extends StatelessWidget {
   const GradeBadge({super.key, required this.grade, this.score, this.big = false, this.demo = false});
   final String? grade;
@@ -712,23 +712,6 @@ class ReferenceNotice extends StatelessWidget {
       ]);
 }
 
-class FlagChips extends StatelessWidget {
-  const FlagChips({super.key, required this.lowConfidence, required this.moldWarning, this.photosDisagree = false,
-      this.demo = false});
-  final bool lowConfidence;
-  final bool moldWarning;
-  final bool photosDisagree;
-  final bool demo;
-
-  @override
-  Widget build(BuildContext context) => Wrap(spacing: 6, runSpacing: 6, children: [
-        if (demo) StatusPill(context.tr('flag_demo'), color: context.c.demo, icon: Icons.science_outlined),
-        if (moldWarning) StatusPill(context.tr('flag_mold_warning'), color: context.c.danger, icon: Icons.warning_amber),
-        if (lowConfidence) StatusPill(context.tr('flag_low_confidence'), color: context.c.warning, icon: Icons.help_outline),
-        if (photosDisagree) StatusPill(context.tr('flag_photos_disagree'), color: context.c.textSecondary, icon: Icons.compare),
-      ]);
-}
-
 /// Price range text: "Rs 2,300 - 2,600" or "Below Rs 1,794".
 String priceRangeText(BuildContext context, int? low, int? high) {
   if (high == null) return '-';
@@ -783,26 +766,6 @@ class LanguageButton extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// A part of the app that is switched off in phase 1 (see core/features.dart).
-class ComingSoonCard extends StatelessWidget {
-  const ComingSoonCard({super.key, required this.feature});
-  final String feature;
-
-  @override
-  Widget build(BuildContext context) => AppCard(
-        child: Row(children: [
-          Icon(Icons.upcoming_outlined, color: context.c.textSecondary),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(feature, style: const TextStyle(fontWeight: FontWeight.w600)),
-              Text(context.tr('coming_next_phase'), style: TextStyle(color: context.c.textSecondary)),
-            ]),
-          ),
-        ]),
-      );
 }
 
 /// Bell with the unread count, opens the notifications centre.

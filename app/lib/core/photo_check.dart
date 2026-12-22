@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
 /// FR-09 / Fig. 4.5 "Check image (blur, darkness)" on the phone, before upload.
-/// Same measures and limits as the server's check (server/app/grading/quality.py): the centre 70% of the
-/// photo, longest side scaled to 512 px, grey; mean brightness, share of over-exposed pixels, and the
-/// variance of the Laplacian (sharpness). The server checks again, so a phone cannot skip it.
+/// It looks at the centre 70% of the photo (the part the grading API uses), longest side scaled to 512 px,
+/// grey: mean brightness, share of over-exposed pixels, and the variance of the Laplacian (sharpness).
+/// The grading API checks again and answers 400 with the reason, so a phone cannot skip it.
 class PhotoCheck {
   static const defaults = {'min_side': 480.0, 'dark_mean_min': 35.0, 'bright_frac_max': 0.40, 'blur_var_min': 20.0};
 

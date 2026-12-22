@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -25,22 +26,28 @@ class DraftPhotos {
     if (await d.exists()) await d.delete(recursive: true);
     await d.create(recursive: true);
     for (var i = 0; i < photos.length; i++) {
-      await File('${d.path}/$i-${photos[i].capturedAt.millisecondsSinceEpoch}.jpg').writeAsBytes(photos[i].bytes);
+      final base = '${d.path}/$i-${photos[i].capturedAt.millisecondsSinceEpoch}';
+      await File('$base.jpg').writeAsBytes(photos[i].original);
+      await File('$base.small.jpg').writeAsBytes(photos[i].bytes);
     }
   }
 
   static Future<List<CapturedPhoto>?> load(String listingId) async {
     final d = await _dir(listingId);
     if (!await d.exists()) return null;
-    final files = d.listSync().whereType<File>().where((f) => f.path.endsWith('.jpg')).toList()
+    final originals = d.listSync().whereType<File>()
+        .where((f) => f.path.endsWith('.jpg') && !f.path.endsWith('.small.jpg')).toList()
       ..sort((a, b) => a.path.compareTo(b.path));
-    if (files.isEmpty) return null;
-    return [
-      for (final f in files)
-        CapturedPhoto(await f.readAsBytes(),
-            DateTime.fromMillisecondsSinceEpoch(int.parse(f.uri.pathSegments.last.split('-').last.split('.').first)),
-            null)
-    ];
+    if (originals.isEmpty) return null;
+    final out = <CapturedPhoto>[];
+    for (final f in originals) {
+      final small = File(f.path.replaceFirst(RegExp(r'\.jpg$'), '.small.jpg'));
+      final original = await f.readAsBytes();
+      final name = f.uri.pathSegments.last;
+      out.add(CapturedPhoto(original, await small.exists() ? await small.readAsBytes() : original,
+          DateTime.fromMillisecondsSinceEpoch(int.parse(name.split('-').last.split('.').first)), null));
+    }
+    return out;
   }
 
   static Future<void> clear(String listingId) async {
@@ -85,11 +92,14 @@ class _GradingScreenState extends ConsumerState<GradingScreen> {
     final repo = ref.read(repoProvider);
     try {
       await DraftPhotos.save(widget.listingId, _photos);
-      final r = await repo.gradeListing(widget.listingId, _photos.map((p) => p.bytes).toList(), {
-        'captured_at': _photos.map((p) => p.capturedAt.toUtc().toIso8601String()).toList(),
-        'device_model': _photos.first.deviceModel,
-        'source': 'in_app_camera',
-      });
+      final r = await repo.gradeListing(widget.listingId,
+          originals: _photos.map((p) => p.original).toList(),
+          previews: _photos.map((p) => p.bytes).toList(),
+          meta: {
+            'captured_at': _photos.map((p) => p.capturedAt.toUtc().toIso8601String()).toList(),
+            'device_model': _photos.first.deviceModel,
+            'source': 'in_app_camera',
+          });
       await DraftPhotos.clear(widget.listingId);
       if (!mounted) return;
       setState(() => _result = r);
@@ -125,11 +135,12 @@ class _GradingScreenState extends ConsumerState<GradingScreen> {
     }
   }
 
-  Future<void> _retake(int index) async {
-    final one = await Navigator.of(context).push(MaterialPageRoute<List<CapturedPhoto>>(
-        builder: (_) => CaptureScreen(listingId: widget.listingId, retakeIndex: index)));
-    if (one == null || one.isEmpty) return;
-    setState(() => _photos = List.of(_photos)..[index] = one.first);
+  /// After the API refused the photos (for example too small or not corn): take a new set.
+  Future<void> _retakeAll() async {
+    final photos = await Navigator.of(context).push(
+        MaterialPageRoute<List<CapturedPhoto>>(builder: (_) => CaptureScreen(listingId: widget.listingId)));
+    if (photos == null || photos.isEmpty) return;
+    setState(() => _photos = photos);
     _send();
   }
 
@@ -176,32 +187,6 @@ class _GradingScreenState extends ConsumerState<GradingScreen> {
 
   Widget _errorView(BuildContext context) {
     final e = _error!;
-    if (e is ApiException && e.code == 'PHOTO_REJECTED') {
-      final photos = ((e.detail['photos'] as List?) ?? const []).cast<Map>();
-      return ListView(padding: const EdgeInsets.all(16), children: [
-        Text(context.tr('photos_need_retake'), style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        for (final p in photos)
-          AppCard(
-            margin: const EdgeInsets.only(bottom: 10),
-            child: Row(children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.memory(_photos[p['index'] as int].bytes, width: 56, height: 56, fit: BoxFit.cover),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(context.tr('photo_n', {'n': (p['index'] as int) + 1}), style: const TextStyle(fontWeight: FontWeight.w600)),
-                  Text(((p['reasons'] as List?) ?? const []).map((r) => context.tr('photo_$r')).join(' · '),
-                      style: TextStyle(color: context.c.textSecondary)),
-                ]),
-              ),
-              TextButton(onPressed: () => _retake(p['index'] as int), child: Text(context.tr('retake'))),
-            ]),
-          ),
-      ]);
-    }
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -212,7 +197,10 @@ class _GradingScreenState extends ConsumerState<GradingScreen> {
           const SizedBox(height: 8),
           Text(context.tr('draft_kept'), textAlign: TextAlign.center, style: TextStyle(color: context.c.success)),
           const SizedBox(height: 24),
-          FilledButton.icon(onPressed: _send, icon: const Icon(Icons.refresh), label: Text(context.tr('retry'))),
+          if (e is ApiException && e.code == 'MODEL_REJECTED')
+            FilledButton.icon(onPressed: _retakeAll, icon: const Icon(Icons.photo_camera), label: Text(context.tr('take_new_photos')))
+          else
+            FilledButton.icon(onPressed: _send, icon: const Icon(Icons.refresh), label: Text(context.tr('retry'))),
           const SizedBox(height: 8),
           OutlinedButton(onPressed: () => Navigator.of(context).pop(), child: Text(context.tr('later'))),
         ]),
@@ -244,10 +232,12 @@ class _GradingScreenState extends ConsumerState<GradingScreen> {
             TextButton(onPressed: _getPrice, child: Text(context.tr('retry'))),
           ]),
         )
-      else if (_price != null)
+      else if (_price != null) ...[
         PriceCard(price: _price!),
+        if (_price!.outlook != null) ...[const SizedBox(height: 10), OutlookCard(outlook: _price!.outlook!)],
+      ],
       const SizedBox(height: 12),
-      const ReferenceNotice(),
+      GradeNotes(notes: _price?.notes.isNotEmpty == true ? _price!.notes : r.notes),
     ]);
   }
 }
@@ -264,9 +254,21 @@ class _ProcessingView extends StatefulWidget {
 class _ProcessingViewState extends State<_ProcessingView> with SingleTickerProviderStateMixin {
   late final AnimationController _scan =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..repeat(reverse: true);
+  // a free server sleeps when idle: after 15 s say that the first grading can take up to a minute
+  bool _slow = false;
+  Timer? _slowTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _slowTimer = Timer(const Duration(seconds: 15), () {
+      if (mounted) setState(() => _slow = true);
+    });
+  }
 
   @override
   void dispose() {
+    _slowTimer?.cancel();
     _scan.dispose();
     super.dispose();
   }
@@ -343,6 +345,11 @@ class _ProcessingViewState extends State<_ProcessingView> with SingleTickerProvi
         ]),
       ),
       const SizedBox(height: 16),
+      if (_slow && !widget.pricing)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: InfoBanner(text: context.tr('server_waking'), icon: Icons.hourglass_top, color: c.warning),
+        ),
       Text(context.tr('processing_keep_open'), textAlign: TextAlign.center, style: TextStyle(color: c.textMuted, fontSize: 13)),
     ]);
   }
@@ -397,15 +404,11 @@ class GradeCard extends StatelessWidget {
             child: LinearProgressIndicator(value: qualityScore! / 10, minHeight: 10, color: col),
           ),
         ],
-        if (flags.moldWarning) ...[
-          const SizedBox(height: 12),
-          StatusPill(context.tr('flag_mold_warning'), color: c.danger, icon: Icons.warning_amber),
-        ],
-        if (flags.lowConfidence)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(context.tr('low_confidence_help'), style: TextStyle(color: c.warning, fontSize: 13)),
-          ),
+        if (flags.lowConfidence || flags.moldWarning) const SizedBox(height: 12),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          if (flags.lowConfidence) StatusPill(context.tr('flag_low_confidence'), color: c.warning, icon: Icons.help_outline),
+          if (flags.moldWarning) StatusPill(context.tr('flag_mold_warning'), color: c.danger, icon: Icons.warning_amber),
+        ]),
       ]),
     );
   }
@@ -449,11 +452,7 @@ class PriceCard extends StatelessWidget {
         ]),
       );
     }
-    final outlook = price.outlook;
-    final lines = [
-      if (price.raw['data_source'] == 'model_api') context.tr('price_from_model'),
-      for (final e in price.factors) _explainLine(context, e),
-    ].where((t) => t.isNotEmpty).toList();
+    final lines = [for (final e in price.factors) _explainLine(context, e)].where((t) => t.isNotEmpty).toList();
     return AppCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -464,15 +463,22 @@ class PriceCard extends StatelessWidget {
                 style: TextStyle(color: c.textSecondary, fontWeight: FontWeight.w600, fontSize: 13)),
           ),
         ]),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
+        // always a range, never one exact price
         Text(priceRangeText(context, price.low, price.high),
-            style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: c.success)),
+            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: c.success)),
         Text(context.tr('per_40kg'), style: TextStyle(color: c.textSecondary)),
+        if (price.uncertain && price.gradesInRange.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(context.tr('range_covers', {'grades': price.gradesInRange.map((g) => gradeName(context, g)).join(' / ')}),
+                style: TextStyle(color: c.warning, fontSize: 13)),
+          ),
         if (price.isStale) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           InfoBanner(text: context.tr('stale_price_warning'), icon: Icons.history, color: c.warning),
         ],
-        if (lines.isNotEmpty || outlook != null)
+        if (lines.isNotEmpty)
           Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
             child: ExpansionTile(
@@ -483,54 +489,88 @@ class PriceCard extends StatelessWidget {
               collapsedIconColor: c.primary,
               title: Text(context.tr('why_this_price'), style: TextStyle(color: c.primary, fontWeight: FontWeight.w600)),
               children: [
-        if (lines.isNotEmpty) ...[
-                  for (final t in lines)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Container(width: 6, height: 6, decoration: BoxDecoration(color: c.primary, shape: BoxShape.circle)),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(child: Text(t, style: const TextStyle(height: 1.35))),
-                      ]),
-                    ),
-                ],
-                for (final k in price.noteKeys.where((k) => k != 'reference_only'))
+                for (final t in lines)
                   Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Text(context.tr('note_$k'), style: TextStyle(color: c.textSecondary, fontStyle: FontStyle.italic)),
-                  ),
-                if (outlook != null) ...[
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: c.elevated, borderRadius: BorderRadius.circular(12)),
-                    child: Row(children: [
-                      Icon((outlook['expected_change_pct'] as num) >= 0 ? Icons.trending_up : Icons.trending_down,
-                          color: (outlook['expected_change_pct'] as num) >= 0 ? c.success : c.danger),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(context.tr('outlook_line', {
-                            'pct': _signed(outlook['expected_change_pct'] as num),
-                            'lo': _signed((outlook['range80_pct'] as List)[0] as num),
-                            'hi': _signed((outlook['range80_pct'] as List)[1] as num),
-                          })),
-                          const SizedBox(height: 2),
-                          Text(context.tr('outlook_note'), style: TextStyle(fontSize: 12, color: c.textMuted)),
-                        ]),
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Container(width: 6, height: 6, decoration: BoxDecoration(color: c.primary, shape: BoxShape.circle)),
                       ),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(t, style: const TextStyle(height: 1.35))),
                     ]),
                   ),
-                ],
               ],
             ),
           ),
       ]),
     );
   }
+}
+
+/// The 3-month outlook, kept apart from today's price: a seasonal tendency, not a prediction.
+class OutlookCard extends StatelessWidget {
+  const OutlookCard({super.key, required this.outlook});
+  final Map<String, dynamic> outlook;
 
   static String _signed(num v) => '${v >= 0 ? '+' : ''}${v.toStringAsFixed(1)}%';
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final pct = (outlook['expected_change_pct'] as num?) ?? 0;
+    final range = (outlook['range80_pct'] as List?)?.cast<num>();
+    final in3 = outlook['price_range_in_3_months'] is Map ? Map<String, dynamic>.from(outlook['price_range_in_3_months'] as Map) : null;
+    final note = outlook['note'] as String?;
+    return AppCard(
+      color: c.elevated,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(pct >= 0 ? Icons.trending_up : Icons.trending_down, color: pct >= 0 ? c.success : c.danger),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(context.tr('outlook_3m'), style: TextStyle(color: c.textSecondary, fontWeight: FontWeight.w600, fontSize: 13)),
+            const SizedBox(height: 4),
+            Text(
+              range == null || range.length < 2
+                  ? _signed(pct)
+                  : context.tr('outlook_line', {'pct': _signed(pct), 'lo': _signed(range[0]), 'hi': _signed(range[1])}),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            if (in3 != null && in3['high'] != null) ...[
+              const SizedBox(height: 2),
+              Text('${context.tr('in_3_months')}: ${priceRangeText(context, (in3['low'] as num?)?.toInt(), (in3['high'] as num).toInt())}',
+                  style: TextStyle(color: c.textSecondary, fontSize: 13)),
+            ],
+            const SizedBox(height: 4),
+            Text(note ?? context.tr('outlook_note'), style: TextStyle(fontSize: 12, color: c.textMuted)),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Every note the grading API returned, always shown (they include the required disclaimers).
+/// Without API notes (older listings) the app's own reference note is shown.
+class GradeNotes extends StatelessWidget {
+  const GradeNotes({super.key, required this.notes});
+  final List<String> notes;
+  @override
+  Widget build(BuildContext context) {
+    if (notes.isEmpty) return const ReferenceNotice();
+    final c = context.c;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final n in notes)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.info_outline, size: 15, color: c.textMuted),
+            const SizedBox(width: 6),
+            Expanded(child: Text(n, style: TextStyle(color: c.textSecondary, fontSize: 12.5, height: 1.35))),
+          ]),
+        ),
+    ]);
+  }
 }

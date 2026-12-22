@@ -6,10 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/env.dart';
-import 'core/features.dart';
 import 'core/push.dart';
 import 'core/theme.dart';
-import 'grading/demo_grader.dart';
+import 'core/ui_scale.dart';
 import 'features/auth/auth_gate.dart';
 import 'features/notifications/notifications_screen.dart';
 import 'l10n/l10n.dart';
@@ -22,9 +21,8 @@ Future<void> main() async {
     return;
   }
   await Supabase.initialize(url: Env.supabaseUrl, publishableKey: Env.supabaseAnonKey);
-  if (Features.push) await Push.init();
+  if (Env.firebaseConfigured) await Push.init();
   final prefs = await SharedPreferences.getInstance();
-  DemoGrader.mode = prefs.getString('demo_mode') ?? 'cycle';   // used only until MODEL_API_URL is set
   runApp(ProviderScope(overrides: [prefsProvider.overrideWithValue(prefs)], child: const DigiArhtApp()));
 }
 
@@ -41,7 +39,7 @@ class _DigiArhtAppState extends ConsumerState<DigiArhtApp> {
   @override
   void initState() {
     super.initState();
-    ref.read(repoProvider).wakeModel();                  // a sleeping model server loads while the user signs in
+    ref.read(repoProvider).wakeModel();                  // the grading server loads its models while the user signs in
     // register this phone for pushes whenever a user is signed in
     ref.read(supabaseProvider).auth.onAuthStateChange.listen((s) {
       if (s.event == AuthChangeEvent.signedIn || s.event == AuthChangeEvent.initialSession) {
@@ -75,7 +73,10 @@ class _DigiArhtAppState extends ConsumerState<DigiArhtApp> {
       theme: AppTheme.light(urdu: locale.languageCode == 'ur'),
       darkTheme: AppTheme.dark(urdu: locale.languageCode == 'ur'),
       themeMode: ref.watch(themeModeProvider),
-      builder: (context, child) => _AppFrame(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => UiScale(
+        scale: ref.watch(displaySizeProvider).scale,
+        child: _AppFrame(child: child ?? const SizedBox.shrink()),
+      ),
       locale: locale,
       supportedLocales: L10n.supported,
       localizationsDelegates: const [

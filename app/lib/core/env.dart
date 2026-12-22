@@ -6,18 +6,15 @@ class Env {
   static const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   static const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
-  /// Your grading model's address: it receives one photo and returns its grade (docs/MODEL_ENDPOINT.md).
-  /// Empty = not connected yet: the app uses the labelled demo grader instead.
-  static const modelApiUrl = String.fromEnvironment('MODEL_API_URL');
+  /// Base address of the DigiArht grading API, e.g. https://jackmuller7007-usbro.hf.space (docs/GRADING_API.md).
+  static const modelApiUrl =
+      String.fromEnvironment('MODEL_API_URL', defaultValue: 'https://jackmuller7007-usbro.hf.space');
 
-  /// Optional: sent as "Authorization: Bearer <key>" if your endpoint wants one. It is visible to anyone who
-  /// unpacks the app, so use it only to keep casual traffic away, never as a real secret.
+  /// Sent as the X-API-Key header. It can be read out of an APK, so it only keeps casual traffic away.
+  /// Never commit it: it lives in config/dev.json (git-ignored) or a GitHub Actions secret.
   static const modelApiKey = String.fromEnvironment('MODEL_API_KEY');
 
-  /// Name of the file field the endpoint reads the photo from (FastAPI: the UploadFile parameter's name).
-  static const modelImageField = String.fromEnvironment('MODEL_IMAGE_FIELD', defaultValue: 'image');
-
-  /// Seconds to wait for one photo's grade. A sleeping server can take a minute to wake up.
+  /// Seconds to wait for one photo's grade. A sleeping server can take up to 90 s to wake up.
   static const modelTimeoutSeconds = int.fromEnvironment('MODEL_TIMEOUT_SECONDS', defaultValue: 90);
 
   /// OpenRouteService key for road distances (FR-20). Free plan: 2,000 routes a day. Empty = 1.3 x the
@@ -40,5 +37,16 @@ class Env {
   static bool get routingConfigured => orsApiKey.isNotEmpty;
 
   static bool get isConfigured => supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
-  static bool get modelConnected => modelApiUrl.isNotEmpty;
+  static bool get modelConnected => modelApiUrl.isNotEmpty && modelApiKey.isNotEmpty;
+
+  /// MODEL_API_URL without a trailing slash or endpoint path, so either form works in the config.
+  static String get modelBaseUrl {
+    var u = modelApiUrl.trim();
+    final i = u.indexOf('/digiarht');
+    if (i > 0) u = u.substring(0, i);
+    while (u.endsWith('/')) {
+      u = u.substring(0, u.length - 1);
+    }
+    return u;
+  }
 }

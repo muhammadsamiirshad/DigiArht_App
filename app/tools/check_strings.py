@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 LIB = Path(__file__).resolve().parent.parent / "lib"
-ERR_CODES_FILE = Path(__file__).resolve().parents[2] / "server" / "app" / "errors.py"
+MIGRATIONS = Path(__file__).resolve().parents[2] / "supabase" / "migrations"
 
 
 PAIR = re.compile(r"'([a-zA-Z0-9_]+)':\s*(?:'((?:[^'\\]|\\.)*)'|\"((?:[^\"\\]|\\.)*)\")")
@@ -32,7 +32,7 @@ dynamic = {
     "status_": ["draft", "active", "in_fulfilment", "completed", "withdrawn"],
     "transport_": ["buyer_collects", "farmer_delivers"],
     "photo_": ["too_small", "too_dark", "too_bright", "blurred", "unreadable"],
-    "note_": ["moisture", "moldy_dry_sell", "reference_only"],
+    "note_": ["reference_only"],
     "deal_status_": ["in_fulfilment", "completed", "failed", "expired"],
     "bid_status_": ["active", "accepted", "closed"],
     "grade_": ["good", "medium", "moldy"],
@@ -46,9 +46,13 @@ kinds = ["new_bid", "outbid", "bid_accepted", "deal_started", "listing_closed", 
          "deal_completed", "penalty", "listing_reopened", "deal_expired", "verification_approved",
          "verification_rejected"]
 used |= {f"n_{k}_{p}" for k in kinds for p in ("title", "body")}
-server_codes = set(re.findall(r'"([A-Z_]+)":\s*\d{3}', ERR_CODES_FILE.read_text()))
-app_codes = {"NETWORK_OFFLINE", "NETWORK_TIMEOUT", "SERVER_ERROR", "LOCATION_OFF", "LOCATION_DENIED", "DEVICE_ALREADY_USED"}
-used |= {f"err_{c}" for c in server_codes | app_codes}
+# error codes: raised by the database functions (_fail('CODE')) and by the app (ApiException('CODE'))
+sql = "\n".join(p.read_text(encoding="utf-8") for p in MIGRATIONS.glob("*.sql"))
+db_codes = set(re.findall(r"_fail\('([A-Z_]+)'", sql)) - {"APPEND_ONLY"}
+app_codes = set(re.findall(r"ApiException\('([A-Z_]+)'", src))
+app_codes |= set(re.findall(r"LocationException\('([A-Z_]+)'", src))
+app_codes |= {"NETWORK_OFFLINE", "NETWORK_TIMEOUT", "SERVER_ERROR", "LOCATION_OFF", "LOCATION_DENIED", "NO_MARKET_DATA"}
+used |= {f"err_{c}" for c in db_codes | app_codes}
 for k in sorted(used - set(en)):
     problems.append(f"used but missing: {k}")
 unused = sorted(set(en) - used)

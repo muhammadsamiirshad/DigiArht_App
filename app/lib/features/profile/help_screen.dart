@@ -18,7 +18,7 @@ class HelpScreen extends ConsumerStatefulWidget {
 class _HelpScreenState extends ConsumerState<HelpScreen> {
   String _q = '';
 
-  static const _faq = ['grading', 'price', 'demo', 'anonymous', 'window', 'ghosting', 'kyc', 'photos', 'location', 'data'];
+  static const _faq = ['grading', 'price', 'anonymous', 'window', 'ghosting', 'kyc', 'photos', 'location', 'data'];
 
   Future<void> _open(Uri u) async {
     if (!await launchUrl(u, mode: LaunchMode.externalApplication) && mounted) showInfo(context, u.toString());

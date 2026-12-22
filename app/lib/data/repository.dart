@@ -1,21 +1,20 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/api_client.dart';
 import '../core/env.dart';
 import '../core/routing.dart';
-import '../grading/demo_grader.dart';
-import '../grading/model_client.dart';
+import '../grading/grading_api.dart';
 import '../grading/price_engine.dart';
 import 'models.dart';
 
-/// All reads and writes of the app, with Supabase alone (no application server yet):
-///   * data reads and simple changes under row-level security (INT-04);
+/// All reads and writes of the app:
+///   * data reads and simple changes through Supabase, under row-level security (INT-04);
 ///   * every marketplace and administrator action through a checked database function (0008 app_*), which
-///     locks the listing and applies the same rules the server would (SEC-04, SEC-11);
-///   * grading: your model endpoint (MODEL_API_URL, INT-01) or, until it is set, the labelled demo grader;
-///   * price: the expert rules and the outlook model, on the phone (INT-02, FR-33).
+///     locks the listing and applies the marketplace rules in one transaction (SEC-04, SEC-11);
+///   * grading: the DigiArht grading API (MODEL_API_URL, INT-01), see grading/grading_api.dart;
+///   * price: the same expert rules as the API's price engine, on the mean of the 3 photos (INT-02, FR-32, FR-33).
 class Repository {
   Repository(this.db);
   final SupabaseClient db;
@@ -103,10 +102,9 @@ class Repository {
       'apk_url': '${st['apk_url'] ?? ''}',
       'support_phone': '${st['support_phone'] ?? ''}',
       'support_email': '${st['support_email'] ?? ''}',
-      'capture_preset': 'veryHigh',
+      'capture_preset': 'max',
       'upload_max_side': 1600,
       'level_tolerance_deg': 8,
-      'model_connected': Env.modelConnected,
     };
   }
 
@@ -150,32 +148,30 @@ class Repository {
       db.from('listings').update({'transport_terms': terms}).eq('id', id);
 
   // ---------------- grading and price (UC-03, UC-04) ----------------
-  /// Grades photos with your model endpoint, or with the demo grader while MODEL_API_URL is empty.
-  /// Photos are graded one at a time (one request per photo), then combined (FR-32).
-  Future<CombinedGrade> gradePhotos(List<Uint8List> photos) async {
-    final rate = Env.modelConnected ? await latestRate() : null;
-    final target = Env.modelConnected ? null : DemoGrader.nextTarget();   // demo: one grade per listing
-    final out = <PhotoGrade>[];
-    for (final p in photos) {
-      out.add(Env.modelConnected
-          ? await ModelClient.gradePhoto(p, rateLow: rate?.low, rateHigh: rate?.high,
-              rateDate: rate == null ? null : rate.date.toIso8601String().substring(0, 10))
-          : await DemoGrader.gradePhoto(p, target: target));
-    }
-    return CombinedGrade(out, demo: !Env.modelConnected);
+  /// Grades the photos with the DigiArht grading API, one request per photo, then combines them (FR-32).
+  /// The first photo goes alone (it wakes a sleeping server); the others go together.
+  Future<CombinedGrade> gradePhotos(List<Uint8List> originals) async {
+    if (!Env.modelConnected) throw ApiException('MODEL_NOT_CONFIGURED');
+    final rate = await latestRate();
+    Future<PhotoGrade> one(Uint8List jpeg) =>
+        GradingApi.grade(jpeg, rateLow: rate?.low, rateHigh: rate?.high, rateDate: rate?.date);
+    final first = await one(originals.first);
+    final rest = await Future.wait(originals.skip(1).map(one));
+    return CombinedGrade([first, ...rest]);
   }
 
-  /// UC-03 / INT-01, DIR-03: grade the photos, keep them with the listing (DIR-05, SEC-07) and save the grade
-  /// once (FR-11). A failure leaves the listing as a draft (NFR-09).
-  Future<GradingResult> gradeListing(String listingId, List<Uint8List> photos, Map<String, dynamic> meta) async {
+  /// UC-03 / INT-01, DIR-03: grade the original photos, keep a smaller copy of each with the listing
+  /// (DIR-05, SEC-07) and save the grade once (FR-11). A failure leaves the listing as a draft (NFR-09).
+  Future<GradingResult> gradeListing(String listingId,
+      {required List<Uint8List> originals, required List<Uint8List> previews, required Map<String, dynamic> meta}) async {
     final started = DateTime.now();
-    final g = await gradePhotos(photos);
+    final g = await gradePhotos(originals);
     final captured = (meta['captured_at'] as List?) ?? const [];
     final images = <Map<String, dynamic>>[];
     final stamp = DateTime.now().millisecondsSinceEpoch;
-    for (var i = 0; i < photos.length; i++) {
+    for (var i = 0; i < previews.length; i++) {
       final path = '$uid/$listingId/$stamp-${i + 1}.jpg';
-      await db.storage.from('grain-photos').uploadBinary(path, photos[i],
+      await db.storage.from('grain-photos').uploadBinary(path, previews[i],
           fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: false));
       images.add({'path': path, 'captured_at': i < captured.length ? captured[i] : null, 'device_model': meta['device_model']});
     }
@@ -185,7 +181,7 @@ class Repository {
       'p_grade': g.grade,
       'p_quality': g.qualityScore,
       'p_probabilities': g.probs,
-      'p_flags': g.flags,
+      'p_flags': {...g.flags, 'notes': g.notes},
       'p_sample_predictions': g.samplePredictions,
       'p_images': images,
     });
@@ -196,39 +192,31 @@ class Repository {
 
   final _lastGrades = <String, CombinedGrade>{};
 
-  /// The price for graded probabilities at a place (UC-04). Uses the endpoint's own price only when one photo was
-  /// graded and the endpoint priced it; otherwise the expert rules on the phone, from the same rate.
-  Future<Map<String, dynamic>> priceFor(Map<String, double> probs, {double? lat, double? lng, CombinedGrade? graded}) async {
+  /// The price for graded probabilities (UC-04): the price rules of the grading API (price-engine-v1), applied to
+  /// the mean of the photos, from the same market rate the API was given; with the API's notes and outlook.
+  Future<Map<String, dynamic>> priceFor(Map<String, double> probs,
+      {double? lat, double? lng, List<String> notes = const [], Map<String, dynamic>? outlook}) async {
     final inputs = MarketInputs(Map<String, dynamic>.from(
         await db.rpc('app_market_inputs', params: {'p_lat': lat, 'p_lng': lng}) as Map));
-    final outlook = await Outlook.load();
-    final est = PriceEngine.estimate(probs, inputs, outlook);
-    final one = graded != null && graded.photos.length == 1 ? graded.photos.first : null;
-    if (one?.price != null && est['available'] == true) {
-      est['price_low'] = one!.price!['low'];
-      est['price_high'] = one.price!['high'];
-      est['data_source'] = 'model_api';
-      if (one.outlook != null) est['outlook_from_model'] = one.outlook;
-    }
+    final est = PriceEngine.estimate(probs, inputs, await Outlook.load());
+    if (notes.isNotEmpty) est['notes'] = notes;
+    if (outlook != null && est['available'] == true) est['outlook'] = outlook;
     return est;
-  }
-
-  /// Quick grain check: grade and price, nothing saved.
-  Future<Map<String, dynamic>> gradeCheck(List<Uint8List> photos) async {
-    final started = DateTime.now();
-    final g = await gradePhotos(photos);
-    final price = await priceFor(g.probs, graded: g);
-    return {...g.toReply(latencyMs: DateTime.now().difference(started).inMilliseconds), 'price': price, 'saved': false};
   }
 
   /// UC-04 / INT-02: price the graded listing at its nearest market and save the estimate (NFR-11).
   Future<PriceEstimate> priceListing(String listingId) async {
-    final g = await db.from('grade_results').select('probabilities').eq('listing_id', listingId).maybeSingle();
+    final g = await db.from('grade_results').select('probabilities, flags').eq('listing_id', listingId).maybeSingle();
     if (g == null) throw PostgrestException(message: 'LISTING_NOT_GRADED');
     final probs = (g['probabilities'] as Map).map((k, v) => MapEntry(k as String, (v as num).toDouble()));
+    final savedNotes = (((g['flags'] as Map?)?['notes'] as List?) ?? const []).whereType<String>().toList();
+    final graded = _lastGrades[listingId];
     final at = Map<String, dynamic>.from(await db.rpc('app_transport_point', params: {'p_listing': listingId}) as Map);
-    final est = await priceFor(probs, lat: (at['lat'] as num).toDouble(), lng: (at['lng'] as num).toDouble(),
-        graded: _lastGrades[listingId]);
+    final est = await priceFor(probs,
+        lat: (at['lat'] as num).toDouble(),
+        lng: (at['lng'] as num).toDouble(),
+        notes: graded?.notes ?? savedNotes,
+        outlook: graded?.outlook);
     if (est['available'] != true) throw PostgrestException(message: 'NO_MARKET_DATA');
     final id = await db.rpc('app_save_price_estimate', params: {
       'p_listing': listingId,
@@ -244,31 +232,13 @@ class Repository {
     return PriceEstimate({...est, 'estimate_id': id});
   }
 
-  /// Wakes a sleeping model server (a free Space takes a while to load its models). Errors are ignored.
+  /// Wakes a sleeping grading server when the app opens (a free Space loads its models in about a minute).
   Future<void> wakeModel() async {
-    if (!Env.modelConnected) return;
-    try {
-      final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
-      final req = await client.getUrl(Uri.parse(Env.modelApiUrl).replace(path: '/'));
-      await (await req.close()).drain<void>().timeout(const Duration(seconds: 60));
-      client.close(force: true);
-    } catch (_) {}
+    await GradingApi.health(timeout: const Duration(seconds: 90));
   }
 
-  /// Model connection check for the settings screen: the endpoint answers (any HTTP reply counts).
-  Future<bool> modelReachable() async {
-    if (!Env.modelConnected) return false;
-    try {
-      final uri = Uri.parse(Env.modelApiUrl);
-      final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
-      final req = await client.getUrl(uri.replace(path: '/'));
-      final res = await req.close().timeout(const Duration(seconds: 30));
-      client.close(force: true);
-      return res.statusCode > 0;
-    } catch (_) {
-      return false;
-    }
-  }
+  /// For the settings screen: the API answers and its models are loaded.
+  Future<ApiHealth?> modelHealth() => GradingApi.health(timeout: const Duration(seconds: 30));
 
   Future<PriceEstimate?> latestPriceEstimate(String listingId) async {
     final m = await db.from('price_estimates').select('result').eq('listing_id', listingId)
