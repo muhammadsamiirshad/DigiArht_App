@@ -5,10 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/env.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
+import '../../core/validators.dart';
 import '../../grading/grading_api.dart';
 import '../../l10n/l10n.dart';
 import '../../state/providers.dart';
-import '../auth/sign_in_screen.dart' show normalisePkPhone;
+import '../common/district_picker.dart';
 import '../common/widgets.dart';
 import 'profile_tab.dart' show showSignOutSheet;
 
@@ -113,8 +114,8 @@ class SettingsScreen extends ConsumerWidget {
             MenuTile(
               icon: Icons.location_city,
               title: context.tr('district'),
-              subtitle: p.district ?? '-',
-              onTap: () => _edit(context, ref, 'district', p.district ?? ''),
+              subtitle: districtLabel(context, p.district),
+              onTap: () => _editDistrict(context, ref, p.district),
             ),
             if ((p.phone ?? '').isNotEmpty)
               MenuTile(icon: Icons.phone_android, title: context.tr('sign_in_phone'), subtitle: phoneDisplay(p.phone))
@@ -176,18 +177,34 @@ class SettingsScreen extends ConsumerWidget {
         Expanded(child: Text(text)),
       ]);
 
+  Future<void> _editDistrict(BuildContext context, WidgetRef ref, String? current) async {
+    final d = await pickDistrict(context, current: current);
+    if (d == null || d.name == current || !context.mounted) return;
+    try {
+      await ref.read(repoProvider).updateProfile(district: d.name);
+      ref.invalidate(profileProvider);
+      if (context.mounted) showSuccess(context, context.tr('saved'));
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+
+  /// Edit the name or the contact number in a small dialog.
   Future<void> _edit(BuildContext context, WidgetRef ref, String field, String current) async {
     final ctl = TextEditingController(text: current);
     final isPhone = field == 'contact';
     final v = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(context.tr(switch (field) { 'name' => 'full_name', 'district' => 'district', _ => 'contact_number' })),
+        title: Text(context.tr(isPhone ? 'contact_number' : 'full_name')),
         content: TextField(
           controller: ctl,
           autofocus: true,
-          keyboardType: isPhone ? TextInputType.phone : TextInputType.text,
-          inputFormatters: isPhone ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]'))] : null,
+          keyboardType: isPhone ? TextInputType.phone : TextInputType.name,
+          textCapitalization: isPhone ? TextCapitalization.none : TextCapitalization.words,
+          inputFormatters: isPhone
+              ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')), LengthLimitingTextInputFormatter(16)]
+              : Validators.nameInput,
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
@@ -201,16 +218,14 @@ class SettingsScreen extends ConsumerWidget {
     if (v == null || !context.mounted) return;
     try {
       final repo = ref.read(repoProvider);
-      switch (field) {
-        case 'name':
-          if (v.length < 2) return showInfo(context, context.tr('fill_required'));
-          await repo.updateProfile(name: v);
-        case 'district':
-          await repo.updateProfile(district: v);
-        default:
-          final phone = normalisePkPhone(v);
-          if (phone == null) return showInfo(context, context.tr('phone_invalid'));
-          await repo.updateProfile(contactPhone: phone);
+      if (isPhone) {
+        final phone = normalisePkPhone(v);
+        if (phone == null) return showInfo(context, context.tr('phone_invalid'));
+        await repo.updateProfile(contactPhone: phone);
+      } else {
+        final name = Validators.personName(v);
+        if (name == null) return showInfo(context, context.tr('name_invalid'));
+        await repo.updateProfile(name: name);
       }
       ref.invalidate(profileProvider);
       if (context.mounted) showSuccess(context, context.tr('saved'));

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
+import '../../core/validators.dart';
 import '../../data/models.dart';
 import '../../l10n/l10n.dart';
 import '../../state/providers.dart';
@@ -12,14 +13,6 @@ import '../common/widgets.dart';
 import 'onboarding.dart';
 
 /// FR-01: accepts 03xx..., 3xx... or +923xx...
-String? normalisePkPhone(String input) {
-  final d = input.replaceAll(RegExp(r'[^0-9+]'), '');
-  final m = RegExp(r'^(?:\+92|0092|92|0)?(3\d{9})$').firstMatch(d);
-  return m == null ? null : '+92${m.group(1)}';
-}
-
-bool validEmail(String v) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v.trim());
-
 /// Screen 03 (+ email): sign in or sign up with a mobile number and a one-time code (FR-01), or with an email
 /// and password (Supabase built-in email). [newAccountRole] is the role picked on screen 02 for a new account.
 class SignInScreen extends ConsumerStatefulWidget {
@@ -472,7 +465,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                   : () => _run(() async {
                         if (_password.text.length < 8) return showInfo(context, context.tr('password_short'));
                         await ref.read(repoProvider).resetPasswordWithCode(_email.text, _code.text, _password.text);
-                        if (!mounted) return;
+                        if (!context.mounted) return;
                         showSuccess(context, context.tr('password_changed'));
                         ref.invalidate(profileProvider);
                         Navigator.of(context).popUntil((r) => r.isFirst);

@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.3.0: checked input everywhere, districts, push ready
+
+### Input
+* **District**: a searchable picker of all 172 districts of Pakistan (English and Urdu, older names such as
+  Nawabshah or DG Khan also found). Type "o" and the list shows Okara and Orakzai; "ok" leaves Okara.
+  Used in onboarding and Settings; shown in the user's language everywhere.
+  The database refuses any other name (`0012_districts.sql`); old free-text districts are corrected or cleared.
+* Every other form is checked the same way (`core/validators.dart`): names (letters only, 2-60), business and
+  market names, landmark, quantity (1-25,000 mun, one decimal), reserve price, report reason, freight numbers,
+  admin rate (Rs 300-30,000), suspension days, settings.
+
+### Push notifications
+* Ready to switch on: status-bar icon and colour, token kept up to date once per sign-in, removed on sign-out.
+  `docs/PUSH_SETUP.md` rewritten step by step with a troubleshooting table. Needs your own Firebase project.
+
+### Code
+* `features/common/messages.dart` (errors and snack bars) and `features/farmer/result_cards.dart` split out of
+  larger files; texts in both languages grouped by screen area; analyzer hints fixed; no debug printing.
+* `supabase/make_all_migrations.sh` rebuilds `all_migrations.sql`. New tests for districts and form checks.
+
 ## 1.2.0: live grading API, release-ready
 
 ### Grading (the core feature)

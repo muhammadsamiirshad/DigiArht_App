@@ -12,6 +12,7 @@ import '../common/widgets.dart';
 import '../deals/deal_screen.dart';
 import 'capture_screen.dart';
 import 'grading_screen.dart';
+import 'result_cards.dart';
 import 'my_listings_tab.dart' show listingStatusColor;
 
 /// Screen 35 and the farmer's view of any own listing.

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../../core/districts.dart';
 import '../../core/location.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
@@ -27,14 +28,14 @@ class NearbyFilter {
   int get activeCount => (minMun != null ? 1 : 0) + (grades.isNotEmpty ? 1 : 0) + (transport != null ? 1 : 0);
 
   @override
-  bool operator ==(Object o) =>
-      o is NearbyFilter &&
-      o.radiusKm == radiusKm &&
-      o.minMun == minMun &&
-      o.transport == transport &&
-      o.search == search &&
-      o.grades.length == grades.length &&
-      o.grades.containsAll(grades);
+  bool operator ==(Object other) =>
+      other is NearbyFilter &&
+      other.radiusKm == radiusKm &&
+      other.minMun == minMun &&
+      other.transport == transport &&
+      other.search == search &&
+      other.grades.length == grades.length &&
+      other.grades.containsAll(grades);
 
   @override
   int get hashCode => Object.hash(radiusKm, minMun, transport, search, Object.hashAllUnordered(grades));
@@ -83,7 +84,16 @@ final filteredNearbyProvider = Provider<AsyncValue<List<MarketListing>>>((ref) {
   final f = ref.watch(nearbyFilterProvider);
   return ref.watch(nearbyProvider).whenData((all) => all.where((l) {
         if (f.transport != null && l.transportTerms != f.transport) return false;
-        if (f.search.isNotEmpty && !(l.district ?? '').toLowerCase().contains(f.search.toLowerCase())) return false;
+        if (f.search.isNotEmpty && !_districtMatches(l.district, f.search)) return false;
         return true;
       }).toList());
 });
+
+/// The search box on the listings tab: the district in English or Urdu, or one of its other names.
+bool _districtMatches(String? district, String query) {
+  if (district == null) return false;
+  final q = query.trim().toLowerCase();
+  if (district.toLowerCase().contains(q)) return true;
+  final d = Districts.byName(district);
+  return d != null && Districts.search(query).contains(d);
+}

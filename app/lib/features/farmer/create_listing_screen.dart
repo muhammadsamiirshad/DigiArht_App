@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import '../../core/format.dart';
 import '../../core/location.dart';
 import '../../core/theme.dart';
+import '../../core/validators.dart';
 import '../../l10n/l10n.dart';
 import '../../state/providers.dart';
 import '../common/map_widgets.dart';
@@ -27,7 +28,6 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
   final _mun = TextEditingController();
   final _price = TextEditingController();
   final _landmark = TextEditingController();
-  final _notes = TextEditingController();
   String _transport = 'buyer_collects';
   Position? _pos;
   Object? _posError;
@@ -57,12 +57,14 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
     }
   }
 
-  double? get _munValue => double.tryParse(_mun.text.trim());
-  int? get _priceValue => int.tryParse(_price.text.trim());
+  /// Quantity in mun (1 mun = 40 kg): at least 1, at most 25,000, one decimal place.
+  double? get _munValue => Validators.decimal(_mun.text, min: 1, max: 25000, decimals: 1);
+
+  /// The farmer's minimum price per 40 kg.
+  int? get _priceValue => Validators.wholeNumber(_price.text, min: 100, max: 100000);
 
   void _next() {
-    final m = _munValue;
-    if (m == null || m <= 0 || m > 25000) return showInfo(context, context.tr('qty_invalid'));
+    if (_munValue == null) return showInfo(context, context.tr('qty_invalid'));
     final rate = ref.read(latestRateProvider).valueOrNull;
     if (_price.text.isEmpty && rate != null) _price.text = '${rate.low}';   // a ready answer the farmer can keep
     setState(() => _step = 2);
@@ -70,7 +72,9 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
 
   Future<void> _save() async {
     final p = _priceValue;
-    if (p == null || p < 100 || p > 100000) return showInfo(context, context.tr('price_invalid'));
+    if (p == null) return showInfo(context, context.tr('price_invalid'));
+    final landmark = Validators.optionalPlace(_landmark.text);
+    if (landmark == null) return showInfo(context, context.tr('landmark_invalid'));
     if (_pos == null) return showInfo(context, context.tr('need_location'));
     setState(() => _busy = true);
     final nav = Navigator.of(context);
@@ -80,10 +84,9 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
         quantityKg: munToKg(_munValue!),
         minPrice: p,
         transportTerms: _transport,
-        notes: _notes.text,
         lat: _pos!.latitude,
         lng: _pos!.longitude,
-        locationLabel: _landmark.text.trim().isEmpty ? null : _landmark.text.trim(),
+        locationLabel: landmark.isEmpty ? null : landmark,
       );
       ref.invalidate(myListingsProvider);
       if (!mounted) return;

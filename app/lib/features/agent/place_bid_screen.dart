@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../l10n/l10n.dart';
 import '../../state/providers.dart';
+import '../common/district_picker.dart';
 import '../common/widgets.dart';
 import 'freight_screen.dart';
 
@@ -138,7 +139,7 @@ class _PlaceBidScreenState extends ConsumerState<PlaceBidScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('${context.tr('maize_corn')} · ${munText(l.quantityKg)}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text('${l.district ?? ''} · ${transportText(context, l.transportTerms)}', style: TextStyle(color: c.textSecondary, fontSize: 13)),
+                Text('${districtLabel(context, l.district)} · ${transportText(context, l.transportTerms)}', style: TextStyle(color: c.textSecondary, fontSize: 13)),
               ]),
             ),
             GradeBadge(grade: l.grade, score: l.qualityScore),

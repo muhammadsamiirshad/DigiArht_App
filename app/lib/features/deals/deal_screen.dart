@@ -6,10 +6,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/format.dart';
 import '../../core/theme.dart';
+import '../../core/validators.dart';
 import '../../data/models.dart';
 import '../../l10n/l10n.dart';
 import '../../state/providers.dart';
 import '../common/map_widgets.dart';
+import '../common/district_picker.dart';
 import '../common/widgets.dart';
 
 Color dealStatusColor(BuildContext context, String s) => switch (s) {
@@ -231,7 +233,7 @@ class _DealScreenState extends ConsumerState<DealScreen> {
                     style: TextStyle(color: c.textSecondary)),
               if (p['rating'] != null)
                 Text('★ ${(p['rating'] as num).toStringAsFixed(1)}', style: TextStyle(color: c.warning)),
-              if (p['district'] != null) Text(p['district'] as String, style: TextStyle(color: c.textSecondary)),
+              if (p['district'] != null) Text(districtLabel(context, p['district'] as String), style: TextStyle(color: c.textSecondary)),
               Directionality(
                   textDirection: TextDirection.ltr,
                   child: Text(phoneDisplay(p['phone'] as String?), style: TextStyle(color: c.textSecondary))),
@@ -420,8 +422,9 @@ class _ReportSheetState extends State<_ReportSheet> {
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: c.danger),
           onPressed: () {
-            if (_reason.text.trim().length < 3) return showInfo(context, context.tr('report_reason_needed'));
-            Navigator.of(context).pop(_reason.text.trim());
+            final reason = Validators.reason(_reason.text);
+            if (reason == null) return showInfo(context, context.tr('report_reason_needed'));
+            Navigator.of(context).pop(reason);
           },
           child: Text(context.tr('report')),
         ),

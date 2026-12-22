@@ -6,6 +6,7 @@ import '../../core/location.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../l10n/l10n.dart';
+import '../common/district_picker.dart';
 import '../common/widgets.dart';
 import 'agent_listing_screen.dart';
 import 'agent_shell.dart';
@@ -125,7 +126,7 @@ class MarketListingCard extends StatelessWidget {
               Text('${context.tr('maize_corn')} · ${munText(l.quantityKg)}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
               Text(
                 [
-                  if (l.district != null) l.district!,
+                  if (l.district != null) districtLabel(context, l.district),
                   if (l.distanceKm != null) '${l.distanceKm!.toStringAsFixed(1)} km',
                   transportText(context, l.transportTerms),
                 ].join(' · '),

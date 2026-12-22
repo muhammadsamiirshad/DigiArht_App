@@ -1,7 +1,7 @@
 name: digiarht
 description: DigiArht - corn quality grading, fair price and bidding for farmers and commission agents.
 publish_to: "none"
-version: 1.2.0+4
+version: 1.3.0+5
 
 environment:
   sdk: ">=3.4.0 <4.0.0"

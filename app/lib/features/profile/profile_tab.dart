@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../l10n/l10n.dart';
 import '../../state/providers.dart';
+import '../common/district_picker.dart';
 import '../common/widgets.dart';
 import '../deals/deal_history_screen.dart';
 import '../farmer/price_insights_screen.dart';
@@ -57,7 +58,7 @@ class ProfileTab extends ConsumerWidget {
                   Text(
                     isAgent
                         ? [p.businessName, p.marketName].whereType<String>().join(' · ')
-                        : (p.district ?? context.tr('farmer')),
+                        : (p.district == null ? context.tr('farmer') : districtLabel(context, p.district)),
                     style: TextStyle(color: c.textSecondary),
                   ),
                   const SizedBox(height: 8),

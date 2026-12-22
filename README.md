@@ -58,6 +58,8 @@ flutter doctor --android-licenses   # accept all
 2. **Database → Extensions** → enable **pg_cron**.
 3. **SQL Editor** → paste the **whole** of [`supabase/all_migrations.sql`](supabase/all_migrations.sql) → **Run**.
    It creates the tables, security rules, storage buckets and marketplace functions.
+   **Already set up with an older version?** Run only the migrations you don't have yet, in order. For 1.3.0 that is
+   [`supabase/migrations/0012_districts.sql`](supabase/migrations/0012_districts.sql) (the district list and check).
 4. **Market prices** (for the price and the insights screen): run
    [`supabase/seed/amis_market_prices.sql`](supabase/seed) and then
    [`supabase/seed/set_todays_rate.sql`](supabase/seed) (edit today's rate in it first).
@@ -193,7 +195,7 @@ The console approves arthis' identity checks, enters today's mandi rate, suspend
 | Feature | Free service | Guide |
 |---|---|---|
 | Road distance in the freight calculator | OpenRouteService: https://openrouteservice.org/dev/#/signup → Dashboard → Tokens → create (2,000 routes/day) → `ORS_API_KEY`. Without it: 1.3 × straight line, said on screen. | – |
-| Push notifications to a closed phone | Firebase + the `push` Edge Function | `docs/PUSH_SETUP.md` |
+| **Push notifications** to a closed phone | Firebase (free) + the `push` Edge Function, about 20 minutes once | [`docs/PUSH_SETUP.md`](docs/PUSH_SETUP.md) |
 | Confirmation / password-reset emails | Brevo SMTP (300 emails/day) | `docs/EMAIL_LATER.md` |
 
 ## 9. Troubleshooting
@@ -213,6 +215,7 @@ The console approves arthis' identity checks, enters today's mandi rate, suspend
 | Map says "Your location is needed" and Android never asks for location | The 5 `<uses-permission>` lines are missing from `android/app/src/main/AndroidManifest.xml` (INTERNET, CAMERA, ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION, POST_NOTIFICATIONS). Add them, `flutter clean`, run again. Indoors: turn on *Improve accuracy* in the phone's Location settings, or tap *Use Okara grain market for now*. |
 | "This phone already has an account" | One account per phone (FR-04). Use the existing account, another phone, or set `one_account_per_phone = 0` while testing. |
 | "Email sign-up is not open yet" | Turn **Confirm email OFF** in Supabase (step 2.6), or set up Brevo. |
+| "Please choose your district from the list" | The district must be picked from the list. Run `0012_districts.sql` if the database is older than 1.3.0. |
 | Old listings from the demo grader (before 1.2.0) still show | Run [`supabase/admin/clear_old_demo_grades.sql`](supabase/admin/clear_old_demo_grades.sql) once. |
 | Deleting a draft says "something went wrong" | Run `supabase/migrations/0011_draft_delete_fix.sql` (already inside `all_migrations.sql`). |
 | App opens on a "Missing settings" screen | `app/config/dev.json` is missing or you forgot `--dart-define-from-file=config/dev.json`. |
@@ -221,11 +224,40 @@ The console approves arthis' identity checks, enters today's mandi rate, suspend
 ## 10. Tests
 
 ```bash
-# app logic (grading API reply, combining photos, price rules, freight, formats)
+# app logic (grading API reply, combining photos, price rules, districts, form checks, freight, formats)
 cd app && flutter analyze && flutter test
 
 # database rules (needs a local PostgreSQL 16 + PostGIS, see supabase/tests/run_db_tests.sh)
 bash supabase/tests/run_db_tests.sh
+```
+
+## Project structure
+
+```
+app/                         Flutter app (Android) + admin console (Flutter web)
+  lib/
+    main.dart                app start: settings check, Supabase, push, theme, language
+    main_admin.dart          admin console start
+    core/                    no screens: settings (env), theme, display size, districts, validators,
+                             formats, location, photo check, push, error type
+    data/                    models.dart (rows), repository.dart (every Supabase read and write)
+    grading/                 grading_api.dart (grading API client), price_engine.dart (price rules)
+    state/                   Riverpod providers (session, profile, settings, theme, language)
+    features/<area>/         screens by area: auth, farmer, agent, deals, kyc, notifications, profile
+    features/common/         shared widgets, messages (errors, snack bars), maps, district picker
+    admin/                   admin console pages
+    l10n/                    every text in English and Urdu, grouped by screen area
+  test/logic_test.dart       unit tests
+  tools/check_strings.py     checks both string files have the same keys and placeholders
+  config/dev.example.json    template for the (git-ignored) settings file
+supabase/
+  migrations/                database, in order (0001...); all_migrations.sql = all of them in one file
+  make_all_migrations.sh     rebuilds all_migrations.sql after adding a migration
+  admin/                     SQL for administrators (make / remove admin, clean-up)
+  seed/                      market prices and today's rate
+  functions/push/            Edge Function that sends push notifications
+  tests/                     database tests (pytest)
+docs/                        guides (below)
 ```
 
 ## Docs

@@ -492,3 +492,15 @@ def test_0011_farmer_deletes_ungraded_draft_only(db):
     G = new_listing(c, F)
     grade(c, F, G)
     assert as_user(c, F, "delete from public.listings where id=%s returning id", G) == []   # graded: kept (FR-11)
+
+
+def test_0012_district_must_be_listed(db):
+    c, _ = db
+    (F,) = _users(c, 1, "12")
+    ins = "insert into public.profiles (id, role, full_name, district) values (%s, 'farmer', 'District Test', %s)"
+    fails("BAD_DISTRICT", as_user, c, F, ins, F, "fghbsj")                       # a made-up name is refused
+    as_user(c, F, ins, F, "Okara")
+    fails("BAD_DISTRICT", as_user, c, F, "update public.profiles set district = 'Okaraa' where id = %s", F)
+    as_user(c, F, "update public.profiles set district = 'Dera Ghazi Khan' where id = %s", F)
+    as_user(c, F, "update public.profiles set district = null where id = %s", F)      # clearing it is allowed
+    assert q(c, "select count(*) from public.districts")[0][0] == 172

@@ -3,13 +3,13 @@ import 'package:digiarht/grading/grading_api.dart';
 import 'package:digiarht/grading/price_engine.dart';
 import 'package:digiarht/core/format.dart';
 import 'package:digiarht/core/routing.dart';
-import 'package:digiarht/features/auth/sign_in_screen.dart';
-import 'package:digiarht/features/kyc/kyc_screens.dart' show CnicFormatter, validCnic;
+import 'package:digiarht/core/validators.dart';
+import 'package:digiarht/core/districts.dart';
+import 'package:digiarht/features/kyc/kyc_screens.dart' show CnicFormatter;
 import 'package:digiarht/features/profile/notification_settings_screen.dart' show notificationGroup;
 import 'package:digiarht/l10n/l10n.dart';
 import 'package:digiarht/l10n/strings_en.dart';
 import 'package:digiarht/l10n/strings_ur.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -216,10 +216,55 @@ void main() {
     expect(notificationGroup('verification_rejected'), 'account');
   });
 
-  test('every v3 text has Urdu', () {
-    for (final k in ['tagline', 'freight_calculator', 'kyc_title', 'faq_window_a', 'ns_deals_title']) {
+  test('every text is translated into Urdu', () {
+    for (final k in ['tagline', 'freight_calculator', 'kyc_title', 'faq_window_a', 'ns_deals_title', 'pick_district']) {
       expect(ur[k], isNotNull, reason: k);
       expect(ur[k], isNot(en[k]), reason: k);
     }
+  });
+
+  // ---------------------------------------------------------------- districts and form checks
+  test('district list: complete, no duplicates, Okara present', () {
+    expect(Districts.all.length, 172);
+    expect(Districts.all.map((d) => d.name).toSet().length, Districts.all.length);
+    expect(Districts.all.every((d) => d.urdu.isNotEmpty && Districts.provinceUrdu.containsKey(d.province)), isTrue);
+    expect(Districts.byName('okara')?.name, 'Okara');                 // any case
+    expect(Districts.byName('  Dera  Ghazi Khan ')?.name, 'Dera Ghazi Khan');
+    expect(Districts.isValid('fghbsj'), isFalse);
+    expect(Districts.isValid(null), isFalse);
+  });
+
+  test('district search: as you type, starting letters first', () {
+    final o = Districts.search('o').map((d) => d.name).toList();
+    expect(o.first, 'Okara');
+    expect(o, everyElement(anyOf(startsWith('O'), contains(' O'))));   // one letter: names starting with it only
+    expect(Districts.search('ok').map((d) => d.name), ['Okara']);
+    expect(Districts.search('اوکا').single.name, 'Okara');             // Urdu
+    expect(Districts.search('nawabshah').single.name, 'Shaheed Benazirabad');   // older name
+    expect(Districts.search('dg khan').first.name, 'Dera Ghazi Khan');
+    expect(Districts.search('xyzq'), isEmpty);
+    expect(Districts.search('').length, 172);
+  });
+
+  test('names, places and numbers are checked', () {
+    expect(Validators.personName('  Muhammad   Ali '), 'Muhammad Ali');
+    expect(Validators.personName('محمد علی'), 'محمد علی');
+    expect(Validators.personName('a'), isNull);
+    expect(Validators.personName('Ali123'), isNull);
+    expect(Validators.personName('---'), isNull);
+    expect(Validators.placeName('Al-Madina Traders & Co.'), 'Al-Madina Traders & Co.');
+    expect(Validators.placeName('12345'), isNull);
+    expect(Validators.optionalPlace(''), '');
+    expect(Validators.optionalPlace('Near Chak 5/4-L'), 'Near Chak 5/4-L');
+    expect(Validators.optionalPlace('!!!'), isNull);
+    expect(Validators.reason('no show'), 'no show');
+    expect(Validators.reason('..'), isNull);
+    expect(Validators.wholeNumber('2500', min: 100, max: 100000), 2500);
+    expect(Validators.wholeNumber('50', min: 100, max: 100000), isNull);
+    expect(Validators.decimal('120.5', min: 1, max: 25000, decimals: 1), 120.5);
+    expect(Validators.decimal('1.2.3', min: 1, max: 25000), isNull);
+    expect(Validators.decimal('0', min: 1, max: 25000), isNull);
+    expect(validEmail('sami.test@gmail.com'), isTrue);
+    expect(validEmail('sami@a'), isFalse);
   });
 }

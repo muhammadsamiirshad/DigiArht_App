@@ -30,14 +30,17 @@ cases) and the Stitch UI design. Scope: corn only, the Okara market only. Every 
    `market_listings`, which has no farmer name and only an approximate location on a 0.02° grid (SEC-05, SEC-06).
 3. **Every result records its version** (`grade_results.model_version`, `price_estimates.model_version`, NFR-11).
 4. **Administrator actions are logged and cannot be edited or deleted** (`admin_actions`, append-only, SEC-11).
-5. **No secret keys in the app.** Only the Supabase *publishable* key, the grading API's gate key and the free ORS
+5. **Input is checked twice.** Every form uses `core/validators.dart` (names, places, numbers) or a picker
+   (district); the database repeats the important checks (lengths, district list, prices, bids) so nothing
+   invalid is stored even if the app were bypassed.
+6. **No secret keys in the app.** Only the Supabase *publishable* key, the grading API's gate key and the free ORS
    key are built in; all are in git-ignored `config/dev.json` or GitHub secrets.
 
 ## Code layout (`app/lib`)
 
 | Folder | What |
 |---|---|
-| `core/` | settings from the build (`env.dart`), theme, display size (`ui_scale.dart`), formats, location, photo check, push, errors |
+| `core/` | settings from the build (`env.dart`), theme, display size (`ui_scale.dart`), districts of Pakistan (`districts.dart`), form checks (`validators.dart`), formats, location, photo check, push, error type |
 | `data/` | `models.dart` (rows), `repository.dart` (every read and write) |
 | `grading/` | `grading_api.dart` (the API client, combining photos), `price_engine.dart` (price rules + outlook) |
 | `state/` | Riverpod providers: session, profile, settings, theme, language, display size |
@@ -45,7 +48,8 @@ cases) and the Stitch UI design. Scope: corn only, the Okara market only. Every 
 | `features/farmer` | home, create listing, live camera, grading + price, my listings, price insights |
 | `features/agent` | radar map, listings, bidding, freight calculator, my bids, penalty |
 | `features/deals`, `notifications`, `profile` | deal screen and history, notification centre, settings, help |
-| `features/common` | shared widgets (cards, badges, price card, maps, empty / error states) |
+| `features/common` | shared widgets (cards, badges, empty / error states), `messages.dart` (error texts, snack bars, confirm sheet), maps, `district_picker.dart` |
+| `features/farmer/result_cards.dart` | the grade, price, outlook and notes cards (result screen and listing) |
 | `admin/` | the admin console |
 | `l10n/` | all texts in English and Urdu |
 

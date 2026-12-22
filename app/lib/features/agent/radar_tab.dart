@@ -11,6 +11,7 @@ import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../l10n/l10n.dart';
 import '../common/map_widgets.dart';
+import '../common/district_picker.dart';
 import '../common/widgets.dart';
 import '../notifications/notifications_screen.dart';
 import 'agent_listing_screen.dart';
@@ -282,7 +283,7 @@ class _SelectedCard extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${context.tr('maize_corn')} · ${munText(l.quantityKg)}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-              Text('${l.district ?? ''}${l.distanceKm == null ? '' : ' · ${l.distanceKm!.toStringAsFixed(1)} km'}',
+              Text('${districtLabel(context, l.district)}${l.distanceKm == null ? '' : ' · ${l.distanceKm!.toStringAsFixed(1)} km'}',
                   style: TextStyle(color: c.textSecondary, fontSize: 13)),
             ]),
           ),

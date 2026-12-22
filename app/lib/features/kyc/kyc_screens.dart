@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/format.dart';
 import '../../core/theme.dart';
+import '../../core/validators.dart';
 import '../../data/models.dart';
 import '../../l10n/l10n.dart';
 import '../../state/providers.dart';
@@ -28,8 +27,6 @@ class CnicFormatter extends TextInputFormatter {
     return TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
   }
 }
-
-bool validCnic(String v) => RegExp(r'^\d{5}-\d{7}-\d$').hasMatch(v);
 
 const _docKinds = ['cnic_front', 'cnic_back', 'selfie'];
 
@@ -55,10 +52,14 @@ class _KycFlowScreenState extends ConsumerState<KycFlowScreen> {
 
   void _next() {
     if (_step == 1) {
-      if (_name.text.trim().length < 2 || _business.text.trim().isEmpty || _market.text.trim().isEmpty) {
-        return showInfo(context, context.tr('fill_required'));
-      }
+      final name = Validators.personName(_name.text);
+      if (name == null) return showInfo(context, context.tr('name_invalid'));
       if (!validCnic(_cnic.text)) return showInfo(context, context.tr('cnic_invalid'));
+      final business = Validators.placeName(_business.text), market = Validators.placeName(_market.text);
+      if (business == null || market == null) return showInfo(context, context.tr('business_invalid'));
+      _name.text = name;
+      _business.text = business;
+      _market.text = market;
     }
     if (_step == 2 && (_docs['cnic_front'] == null || _docs['cnic_back'] == null)) {
       return showInfo(context, context.tr('cnic_photos_needed'));
@@ -129,6 +130,8 @@ class _KycFlowScreenState extends ConsumerState<KycFlowScreen> {
         const SizedBox(height: 16),
         TextField(
           controller: _name,
+          textCapitalization: TextCapitalization.words,
+          inputFormatters: Validators.nameInput,
           decoration: InputDecoration(labelText: context.tr('full_name_cnic'), prefixIcon: const Icon(Icons.person_outline)),
         ),
         const SizedBox(height: 12),

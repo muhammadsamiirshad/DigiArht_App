@@ -222,10 +222,9 @@ class CombinedGrade {
       'mold_warning': photos.any((p) => p.moldWarning) || (probs['moldy'] ?? 0) >= 0.25,
       'photos_disagree': photos.map((p) => p.grade).toSet().length > 1,
     };
-    notes = [
-      for (final p in photos)
-        for (final note in p.notes) note,
-    ].toSet().toList();
+    notes = <String>{
+      for (final p in photos) ...p.notes,
+    }.toList();
     outlook = photos.map((p) => p.outlook).whereType<Map<String, dynamic>>().firstOrNull;
     modelVersion = photos.map((p) => p.version).whereType<String>().firstOrNull ?? 'digiarht-api';
   }

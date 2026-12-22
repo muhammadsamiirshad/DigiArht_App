@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/validators.dart';
 import 'admin_api.dart';
 import 'admin_app.dart' show sb;
 
@@ -88,8 +89,9 @@ Future<String?> _askText(BuildContext context, String title, String label, {bool
     ),
   );
   if (ok != true) return null;
-  if (required && c.text.trim().length < 3) return null;
-  return c.text.trim();
+  final v = Validators.reason(c.text, minLetters: required ? 3 : 0);
+  if (v == null && context.mounted) _toast(context, 'Write a reason of at least 3 letters.', error: true);
+  return v;
 }
 
 // ---------------------------------------------------------------- UC-13 verify agents (FR-17, FR-29, SEC-08)
@@ -313,13 +315,14 @@ class _AccountsPageState extends _ListPageState<AccountsPage> {
         ],
       ),
     );
-    final n = int.tryParse(days.text.trim());
     if (ok != true) return;
-    if (reason.text.trim().length < 3 || n == null || n < 1) {
-      if (mounted) _toast(context, 'A reason and a number of days are required.', error: true);
+    final n = Validators.wholeNumber(days.text, min: 1, max: 3650);
+    final why = Validators.reason(reason.text);
+    if (why == null || n == null) {
+      if (mounted) _toast(context, 'Give a reason (at least 3 letters) and 1 to 3650 days.', error: true);
       return;
     }
-    await act(() => widget.api.suspend(r['id'] as String, reason: reason.text.trim(), days: n), 'Account suspended.');
+    await act(() => widget.api.suspend(r['id'] as String, reason: why, days: n), 'Account suspended.');
   }
 
   @override
@@ -456,9 +459,11 @@ class _MarketRatePageState extends _ListPageState<MarketRatePage> {
   }
 
   Future<void> _save() async {
-    final lo = int.tryParse(_low.text.trim()), hi = int.tryParse(_high.text.trim());
-    if (lo == null || hi == null || lo <= 0 || hi < lo) {
-      return _toast(context, 'Enter the grade A rate: low and high, low not above high.', error: true);
+    final lo = Validators.wholeNumber(_low.text, min: 300, max: 30000);
+    final hi = Validators.wholeNumber(_high.text, min: 300, max: 30000);
+    if (lo == null || hi == null || hi < lo) {
+      return _toast(context, 'Enter the grade A rate per 40 kg: low and high between Rs 300 and 30,000, low not above high.',
+          error: true);
     }
     await act(() => widget.api.addRate(market: 'Okara', low: lo, high: hi, date: _date, note: _note.text.trim().isEmpty ? null : _note.text.trim()),
         'Rate saved. New price estimates use it.');
@@ -555,7 +560,10 @@ class _SettingsPageState extends _ListPageState<SettingsPage> {
       return;
     }
     final v = num.tryParse(c.text.trim());
-    if (v == null) return;
+    if (v == null) {
+      if (mounted) _toast(context, 'Enter a number.', error: true);
+      return;
+    }
     await act(() => widget.api.setSetting(r['key'] as String, v), 'Setting saved.');
   }
 

@@ -9,6 +9,7 @@ import '../../data/models.dart';
 import '../../l10n/l10n.dart';
 import '../../state/providers.dart';
 import '../common/map_widgets.dart';
+import '../common/district_picker.dart';
 import '../common/widgets.dart';
 import '../kyc/kyc_screens.dart';
 import 'freight_screen.dart';
@@ -136,7 +137,7 @@ class _AgentListingScreenState extends ConsumerState<AgentListingScreen> {
                         MiniMap(lat: l.lat, lng: l.lng, height: 150, zoom: 11, radiusM: 2000),
                         const SizedBox(height: 6),
                         Text(
-                          '${l.district ?? ''}${l.distanceKm == null ? '' : ' · ${context.tr('km_away', {'km': l.distanceKm!.toStringAsFixed(1)})}'}',
+                          '${districtLabel(context, l.district)}${l.distanceKm == null ? '' : ' · ${context.tr('km_away', {'km': l.distanceKm!.toStringAsFixed(1)})}'}',
                           style: TextStyle(color: c.textSecondary),
                         ),
                         const SizedBox(height: 4),

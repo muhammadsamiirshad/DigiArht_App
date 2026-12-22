@@ -5,13 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/districts.dart';
 import '../../core/push.dart';
 import '../../core/theme.dart';
+import '../../core/validators.dart';
 import '../../data/models.dart';
 import '../../l10n/l10n.dart';
 import '../../state/providers.dart';
+import '../common/district_picker.dart';
 import '../common/widgets.dart';
-import 'sign_in_screen.dart' show normalisePkPhone;
 
 /// The role picked on screen 02 before signing up; used once the sign-in succeeds.
 final pendingRoleProvider = StateProvider<UserRole?>((ref) => null);
@@ -114,7 +116,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   late UserRole? _role = ref.read(pendingRoleProvider);
   final _name = TextEditingController();
-  final _district = TextEditingController(text: 'Okara');
+  String? _district;
   final _contact = TextEditingController();
   bool _detailsDone = false;
   bool _busy = false;
@@ -144,8 +146,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   void _details() {
-    if (_name.text.trim().length < 2) return showInfo(context, context.tr('fill_required'));
+    final name = Validators.personName(_name.text);
+    if (name == null) return showInfo(context, context.tr('name_invalid'));
+    if (!Districts.isValid(_district)) return showInfo(context, context.tr('pick_district'));
     if (_emailUser && normalisePkPhone(_contact.text) == null) return showInfo(context, context.tr('phone_invalid'));
+    _name.text = name;
     setState(() => _detailsDone = true);
   }
 
@@ -155,7 +160,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       await ref.read(repoProvider).createProfile(
             role: _role!,
             name: _name.text,
-            district: _district.text,
+            district: _district,
             language: ref.read(localeProvider).languageCode,
             deviceId: _deviceId,
             contactPhone: _emailUser ? normalisePkPhone(_contact.text) : null,
@@ -244,13 +249,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           TextField(
             controller: _name,
             textCapitalization: TextCapitalization.words,
+            inputFormatters: Validators.nameInput,
             decoration: InputDecoration(labelText: context.tr('full_name'), prefixIcon: const Icon(Icons.person_outline)),
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _district,
-            decoration: InputDecoration(labelText: context.tr('district'), prefixIcon: const Icon(Icons.location_city)),
-          ),
+          const SizedBox(height: 4),
+          DistrictField(value: _district, onChanged: (d) => setState(() => _district = d)),
           if (_emailUser) ...[
             const SizedBox(height: 12),
             Directionality(

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/format.dart';
 import '../../core/routing.dart';
 import '../../core/theme.dart';
+import '../../core/validators.dart';
 import '../../data/models.dart';
 import '../../l10n/l10n.dart';
 import '../../state/providers.dart';
@@ -64,25 +65,29 @@ class _FreightScreenState extends ConsumerState<FreightScreen> {
     }
   }
 
-  double? _d(TextEditingController t) => double.tryParse(t.text.trim());
+  double? _num(TextEditingController t, double min, double max) => Validators.decimal(t.text, min: min, max: max);
 
+  /// The calculation, or null while a number is missing or out of range.
   Freight? get _freight {
-    final km = _d(_km), rate = _d(_rate);
-    if (km == null || rate == null) return null;
+    final km = _num(_km, 0.1, 1500), rate = _num(_rate, 10, 2000);
+    final labour = _labour.text.trim().isEmpty ? 0.0 : _num(_labour, 0, 1000000);
+    final resale = _resale.text.trim().isEmpty ? null : _num(_resale, 100, 100000);
+    if (km == null || rate == null || labour == null) return null;
+    if (_resale.text.trim().isNotEmpty && resale == null) return null;
     return Freight(
       distanceKm: km,
       ratePerKm: rate,
       truckCapacityKg: _truck,
       quantityKg: widget.listing.quantityKg,
-      labour: _d(_labour) ?? 0,
-      resalePer40kg: _d(_resale),
+      labour: labour,
+      resalePer40kg: resale,
       returnTrip: _return,
     );
   }
 
   Future<void> _save() async {
     final f = _freight;
-    if (f == null) return showInfo(context, context.tr('fill_required'));
+    if (f == null) return showInfo(context, context.tr('freight_invalid'));
     await _fp.save(rate: f.ratePerKm, truck: _truck, labour: f.labour, returnTrip: _return);
     if (f.resalePer40kg != null) {
       await ref.read(prefsProvider).setDouble('resale_price', f.resalePer40kg!);
@@ -92,7 +97,7 @@ class _FreightScreenState extends ConsumerState<FreightScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
-  Widget _num(TextEditingController t, String label, {String? suffix, String? prefix, IconData? icon}) => TextField(
+  Widget _numField(TextEditingController t, String label, {String? suffix, String? prefix, IconData? icon}) => TextField(
         controller: t,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')), LengthLimitingTextInputFormatter(8)],
@@ -138,9 +143,9 @@ class _FreightScreenState extends ConsumerState<FreightScreen> {
         const SizedBox(height: 6),
         Text(context.tr('rough_place_note'), style: TextStyle(color: c.textMuted, fontSize: 12)),
         SectionTitle(context.tr('your_costs')),
-        _num(_km, context.tr('distance_one_way'), suffix: 'km', icon: Icons.straighten),
+        _numField(_km, context.tr('distance_one_way'), suffix: 'km', icon: Icons.straighten),
         const SizedBox(height: 12),
-        _num(_rate, context.tr('diesel_cost_per_km'), prefix: 'Rs ', suffix: '/ km', icon: Icons.local_gas_station_outlined),
+        _numField(_rate, context.tr('diesel_cost_per_km'), prefix: 'Rs ', suffix: '/ km', icon: Icons.local_gas_station_outlined),
         Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
@@ -151,7 +156,7 @@ class _FreightScreenState extends ConsumerState<FreightScreen> {
                 '${context.tr('labour_loading')} ${rs(_d(_labour) ?? 0)}', style: TextStyle(color: c.textSecondary, fontSize: 12)),
             children: [
         const SizedBox(height: 12),
-        _num(_labour, context.tr('labour_loading'), prefix: 'Rs ', icon: Icons.engineering_outlined),
+        _numField(_labour, context.tr('labour_loading'), prefix: 'Rs ', icon: Icons.engineering_outlined),
         const SizedBox(height: 8),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -172,7 +177,7 @@ class _FreightScreenState extends ConsumerState<FreightScreen> {
           ),
         ),
         SectionTitle(context.tr('resale_price')),
-        _num(_resale, context.tr('resale_price_hint'), prefix: 'Rs ', suffix: '/ 40 kg', icon: Icons.sell_outlined),
+        _numField(_resale, context.tr('resale_price_hint'), prefix: 'Rs ', suffix: '/ 40 kg', icon: Icons.sell_outlined),
         const SizedBox(height: 16),
         if (f != null)
           AppCard(
