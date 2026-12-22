@@ -13,6 +13,13 @@
   and the badges *Uncertain grade, please retake the photos* and *Possible mold, inspect before selling*.
 * "Server is waking up" note after 15 s; Settings → Grading service shows online / starting / not answering.
 
+* No demo or placeholder left anywhere: the DEMO tag and its colour are gone too.
+  `supabase/admin/clear_old_demo_grades.sql` deletes old test listings graded by the former demo grader.
+* Sign-in errors show the real reason (SMS could not be sent, email not accepted, sign-ups off …).
+
+### Administrators
+* `supabase/admin/make_admin.sql` / `remove_admin.sql`: any number of administrators, by phone or email.
+
 ### Look
 * **Display size** (Settings): *Compact*, the new default, fits about 15% more on every screen, like a
   higher-DPI display; *Standard* is the old size. Very large phone font sizes are capped at 115%.

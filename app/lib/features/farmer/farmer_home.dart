@@ -165,7 +165,7 @@ class _CornRow extends ConsumerWidget {
                 child: Text('${context.tr('maize_corn')} · ${munText(l.quantityKg)}',
                     overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
               ),
-              if (l.isGraded) ...[const SizedBox(width: 8), GradeBadge(grade: l.grade, demo: l.flags.demo)],
+              if (l.isGraded) ...[const SizedBox(width: 8), GradeBadge(grade: l.grade)],
             ]),
             const SizedBox(height: 2),
             Text(line, style: TextStyle(color: color, fontWeight: FontWeight.w600)),

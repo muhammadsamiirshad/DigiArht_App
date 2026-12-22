@@ -141,7 +141,7 @@ class _PlaceBidScreenState extends ConsumerState<PlaceBidScreen> {
                 Text('${l.district ?? ''} · ${transportText(context, l.transportTerms)}', style: TextStyle(color: c.textSecondary, fontSize: 13)),
               ]),
             ),
-            GradeBadge(grade: l.grade, score: l.qualityScore, demo: l.flags.demo),
+            GradeBadge(grade: l.grade, score: l.qualityScore),
           ]),
         ),
         const SizedBox(height: 12),

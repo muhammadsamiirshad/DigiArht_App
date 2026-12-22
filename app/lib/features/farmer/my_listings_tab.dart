@@ -50,7 +50,7 @@ class ListingCard extends ConsumerWidget {
               Text(qtyText(l.quantityKg), style: TextStyle(color: c.textSecondary)),
             ]),
           ),
-          if (l.isGraded) GradeBadge(grade: l.grade, score: l.qualityScore, demo: l.flags.demo),
+          if (l.isGraded) GradeBadge(grade: l.grade, score: l.qualityScore),
         ]),
         const SizedBox(height: 12),
         Row(children: [

@@ -379,7 +379,6 @@ class GradeCard extends StatelessWidget {
             child: Text(context.tr('quality_certificate'),
                 style: TextStyle(color: c.textSecondary, fontWeight: FontWeight.w600, fontSize: 13)),
           ),
-          if (flags.demo) const DemoTag(),
         ]),
         const SizedBox(height: 14),
         Row(children: [

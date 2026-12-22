@@ -32,19 +32,7 @@ String errorText(BuildContext context, Object error) {
       return context.tr('err_DEVICE_ALREADY_USED');
     }
   }
-  if (error is AuthException) {
-    final m = error.message.toLowerCase();
-    if (m.contains('invalid login')) return context.tr('err_AUTH_BAD_LOGIN');
-    if (m.contains('already registered') || m.contains('already been registered')) {
-      return context.tr('err_AUTH_EMAIL_TAKEN');
-    }
-    if (m.contains('not confirmed')) return context.tr('err_AUTH_EMAIL_NOT_CONFIRMED');
-    if (m.contains('rate limit') || m.contains('security purposes')) return context.tr('err_AUTH_RATE_LIMIT');
-    if (m.contains('not authorized')) return context.tr('err_AUTH_EMAIL_NOT_AUTHORIZED');
-    if (m.contains('password')) return context.tr('err_AUTH_WEAK_PASSWORD');
-    if (m.contains('token') || m.contains('otp') || m.contains('expired')) return context.tr('otp_wrong');
-    if (m.contains('phone') && m.contains('provider')) return context.tr('err_AUTH_PHONE_DISABLED');
-  }
+  if (error is AuthException) return _authErrorText(context, error);
   if (error is StorageException) return context.tr('err_UPLOAD_FAILED');
   final s = error.toString();
   if (s.contains('SocketException') || s.contains('Failed host lookup') || s.contains('ClientException')) {
@@ -52,6 +40,61 @@ String errorText(BuildContext context, Object error) {
   }
   if (s.contains('duplicate key') && s.contains('device_id')) return context.tr('err_DEVICE_ALREADY_USED');
   return context.tr('err_generic');
+}
+
+/// Supabase Auth errors, by their error code first (gotrue "code"), then by the message for older servers.
+/// Anything not recognised shows Supabase's own reason, so a setup problem is never hidden behind
+/// "Something went wrong".
+String _authErrorText(BuildContext context, AuthException e) {
+  final code = e.code ?? '';
+  final m = e.message.toLowerCase();
+  switch (code) {
+    case 'invalid_credentials':
+      return context.tr('err_AUTH_BAD_LOGIN');
+    case 'user_already_exists':
+    case 'email_exists':
+      return context.tr('err_AUTH_EMAIL_TAKEN');
+    case 'phone_exists':
+      return context.tr('err_AUTH_PHONE_TAKEN');
+    case 'email_not_confirmed':
+      return context.tr('err_AUTH_EMAIL_NOT_CONFIRMED');
+    case 'over_request_rate_limit':
+    case 'over_email_send_rate_limit':
+    case 'over_sms_send_rate_limit':
+      return context.tr('err_AUTH_RATE_LIMIT');
+    case 'email_address_not_authorized':
+      return context.tr('err_AUTH_EMAIL_NOT_AUTHORIZED');
+    case 'email_address_invalid':
+    case 'validation_failed':
+      return context.tr('err_AUTH_EMAIL_INVALID');
+    case 'weak_password':
+      return context.tr('err_AUTH_WEAK_PASSWORD');
+    case 'signup_disabled':
+    case 'email_provider_disabled':
+      return context.tr('err_AUTH_SIGNUP_OFF');
+    case 'phone_provider_disabled':
+      return context.tr('err_AUTH_PHONE_DISABLED');
+    case 'sms_send_failed':
+      return context.tr('err_AUTH_SMS_FAILED');
+    case 'otp_expired':
+      return context.tr('otp_wrong');
+  }
+  if (m.contains('invalid login')) return context.tr('err_AUTH_BAD_LOGIN');
+  if (m.contains('already registered') || m.contains('already been registered')) return context.tr('err_AUTH_EMAIL_TAKEN');
+  if (m.contains('not confirmed')) return context.tr('err_AUTH_EMAIL_NOT_CONFIRMED');
+  if (m.contains('rate limit') || m.contains('security purposes')) return context.tr('err_AUTH_RATE_LIMIT');
+  if (m.contains('not authorized')) return context.tr('err_AUTH_EMAIL_NOT_AUTHORIZED');
+  if (m.contains('signups not allowed') || m.contains('signup is disabled')) return context.tr('err_AUTH_SIGNUP_OFF');
+  if (m.contains('sending') && (m.contains('sms') || m.contains('otp') || m.contains('provider'))) {
+    return context.tr('err_AUTH_SMS_FAILED');                   // the SMS could not be sent: not a wrong code
+  }
+  if (m.contains('phone') && m.contains('provider')) return context.tr('err_AUTH_PHONE_DISABLED');
+  if (m.contains('expired or is invalid') || m.contains('invalid otp') || m.contains('token has expired')) {
+    return context.tr('otp_wrong');
+  }
+  if (m.contains('email') && m.contains('invalid')) return context.tr('err_AUTH_EMAIL_INVALID');
+  if (m.contains('password')) return context.tr('err_AUTH_WEAK_PASSWORD');
+  return context.tr('err_AUTH_OTHER', {'detail': e.message});
 }
 
 void showError(BuildContext context, Object error) {
@@ -329,19 +372,6 @@ class StatusPill extends StatelessWidget {
           if (icon != null) ...[Icon(icon, size: 14, color: color), const SizedBox(width: 4)],
           Text(text, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
         ]),
-      );
-}
-
-/// The purple DEMO tag on old test grades made before the live grading API (GradeFlags.demo).
-class DemoTag extends StatelessWidget {
-  const DemoTag({super.key, this.small = false});
-  final bool small;
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: EdgeInsets.symmetric(horizontal: small ? 4 : 6, vertical: small ? 1 : 2),
-        decoration: BoxDecoration(color: context.c.demo, borderRadius: BorderRadius.circular(4)),
-        child: Text('DEMO',
-            style: TextStyle(color: Colors.white, fontSize: small ? 8 : 10, fontWeight: FontWeight.w700, letterSpacing: .5)),
       );
 }
 
@@ -648,18 +678,17 @@ String statusText(BuildContext context, String status) => context.tr('status_$st
 
 String transportText(BuildContext context, String t) => context.tr('transport_$t');
 
-/// Pill "Grade A · 8.8" in the grade's colour, with the DEMO tag on old test grades.
+/// Pill "Grade A · 8.8" in the grade's colour.
 class GradeBadge extends StatelessWidget {
-  const GradeBadge({super.key, required this.grade, this.score, this.big = false, this.demo = false});
+  const GradeBadge({super.key, required this.grade, this.score, this.big = false});
   final String? grade;
   final double? score;
   final bool big;
-  final bool demo;
 
   @override
   Widget build(BuildContext context) {
     final col = AppTheme.gradeColor(grade);
-    final pill = Container(
+    return Container(
       padding: EdgeInsets.symmetric(horizontal: big ? 14 : 8, vertical: big ? 6 : 3),
       decoration: BoxDecoration(
         color: col.withValues(alpha: 0.15),
@@ -674,8 +703,6 @@ class GradeBadge extends StatelessWidget {
         style: TextStyle(color: col, fontWeight: FontWeight.w700, fontSize: big ? 16 : 12),
       ),
     );
-    if (!demo) return pill;
-    return Row(mainAxisSize: MainAxisSize.min, children: [pill, const SizedBox(width: 4), DemoTag(small: !big)]);
   }
 }
 

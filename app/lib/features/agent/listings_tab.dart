@@ -133,7 +133,7 @@ class MarketListingCard extends StatelessWidget {
               ),
             ]),
           ),
-          GradeBadge(grade: l.grade, score: l.qualityScore, demo: l.flags.demo),
+          GradeBadge(grade: l.grade, score: l.qualityScore),
         ]),
         const SizedBox(height: 12),
         Row(children: [

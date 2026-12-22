@@ -614,7 +614,6 @@ const Map<String, String> en = {
 
   // v3 screens (Stitch design)
   'err_LOCATION_NOT_IN_MANIFEST': 'Location is not available in this version of the app. Please install the latest version.',
-  // demo grading modes
 
   // simpler screens
   'my_corn': 'My corn',
@@ -649,4 +648,9 @@ const Map<String, String> en = {
   'display_size': 'Display size',
   'display_compact': 'Compact (more on screen)',
   'display_standard': 'Standard (larger)',
+  'err_AUTH_EMAIL_INVALID': 'This email address was not accepted. Use a real address, for example name@gmail.com.',
+  'err_AUTH_SIGNUP_OFF': 'New sign-ups are switched off for this project.',
+  'err_AUTH_SMS_FAILED': 'A code could not be sent to this number. For now only the registered test numbers can sign in by phone; others please use email.',
+  'err_AUTH_PHONE_TAKEN': 'This number already has an account. Sign in instead.',
+  'err_AUTH_OTHER': 'Sign-in failed: {detail}',
 };

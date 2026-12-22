@@ -65,7 +65,7 @@ flutter doctor --android-licenses   # accept all
    Supabase asks for an SMS provider even though test numbers get no SMS: choose Twilio and enter placeholder
    values (or a free Twilio trial). Under **Test Phone Numbers and OTPs** add:
    ```
-   923001111111=123456, 923002222222=123456, 923003333333=123456
+   923001111111=123456, 923002222222=123456, 923000000000=123456
    ```
    (farmer, arthi, admin). Real numbers get no SMS on the free setup — use test numbers or email.
 6. **Sign-in by email** — Authentication → Sign In / Providers → **Email** → on, and turn **Confirm email OFF**
@@ -164,13 +164,17 @@ Runs in Chrome from the same code:
 cd app
 flutter run -d chrome -t lib/main_admin.dart --web-port 5000 --dart-define-from-file=config/dev.json
 ```
-Sign in with `03003333333`, code `123456`. The first time it says "not an administrator": run this once in the
-Supabase SQL Editor, then sign in again:
-```sql
-insert into public.profiles (id, role, full_name)
-select id, 'admin', 'DigiArht Admin' from auth.users where phone = '923003333333'
-on conflict (id) do update set role = 'admin';
-```
+**Administrators.** An administrator is an account whose profile has the role `admin`. Nobody can make
+themselves one from the app; it is set in the Supabase SQL Editor. You can have as many as you need.
+
+1. Add the admin's number to the Supabase test numbers (step 2.5), e.g. `923000000000=123456`.
+2. Open the console and sign in once with `03000000000`, code `123456`. It says "not an administrator".
+3. Supabase → SQL Editor → run [`supabase/admin/make_admin.sql`](supabase/admin/make_admin.sql) with that number.
+   Sign in again: you are in.
+
+More admins: repeat with another number (or an email account). To take the rights away:
+[`supabase/admin/remove_admin.sql`](supabase/admin/remove_admin.sql).
+
 The console approves arthis' identity checks, enters today's mandi rate, suspends accounts and edits settings
 (deal window, penalties, support contacts, minimum app version, `one_account_per_phone`).
 
@@ -209,6 +213,7 @@ The console approves arthis' identity checks, enters today's mandi rate, suspend
 | Map says "Your location is needed" and Android never asks for location | The 5 `<uses-permission>` lines are missing from `android/app/src/main/AndroidManifest.xml` (INTERNET, CAMERA, ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION, POST_NOTIFICATIONS). Add them, `flutter clean`, run again. Indoors: turn on *Improve accuracy* in the phone's Location settings, or tap *Use Okara grain market for now*. |
 | "This phone already has an account" | One account per phone (FR-04). Use the existing account, another phone, or set `one_account_per_phone = 0` while testing. |
 | "Email sign-up is not open yet" | Turn **Confirm email OFF** in Supabase (step 2.6), or set up Brevo. |
+| Old listings from the demo grader (before 1.2.0) still show | Run [`supabase/admin/clear_old_demo_grades.sql`](supabase/admin/clear_old_demo_grades.sql) once. |
 | Deleting a draft says "something went wrong" | Run `supabase/migrations/0011_draft_delete_fix.sql` (already inside `all_migrations.sql`). |
 | App opens on a "Missing settings" screen | `app/config/dev.json` is missing or you forgot `--dart-define-from-file=config/dev.json`. |
 | Warnings about *Kotlin Gradle Plugin (KGP)* | Only a warning about future Flutter versions; the build still works. |

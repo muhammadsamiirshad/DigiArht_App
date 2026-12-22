@@ -163,17 +163,14 @@ class AgentStatus {
 }
 
 class GradeFlags {
-  GradeFlags(this.lowConfidence, this.moldWarning, this.photosDisagree, [this.demo = false]);
+  GradeFlags(this.lowConfidence, this.moldWarning, this.photosDisagree);
   final bool lowConfidence;
   final bool moldWarning;
   final bool photosDisagree;
-  /// Test data graded before the live grading API existed (shown with a DEMO tag so it is never taken as real).
-  final bool demo;
 
   factory GradeFlags.fromMap(dynamic m) {
     final map = (m is Map) ? m : const {};
-    return GradeFlags(map['low_confidence'] == true, map['mold_warning'] == true, map['photos_disagree'] == true,
-        map['demo'] == true);
+    return GradeFlags(map['low_confidence'] == true, map['mold_warning'] == true, map['photos_disagree'] == true);
   }
 }
 

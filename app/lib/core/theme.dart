@@ -17,11 +17,10 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.textSecondary,
     required this.textMuted,
     required this.border,
-    required this.demo,
   });
 
   final Color bg, surface, elevated, primary, primaryMuted, success, warning, danger;
-  final Color text, textSecondary, textMuted, border, demo;
+  final Color text, textSecondary, textMuted, border;
 
   static const dark = AppColors(
     bg: Color(0xFF0F1115),
@@ -36,7 +35,6 @@ class AppColors extends ThemeExtension<AppColors> {
     textSecondary: Color(0xFF94A3B8),
     textMuted: Color(0xFF64748B),
     border: Color(0xFF2D3340),
-    demo: Color(0xFFA78BFA),
   );
 
   static const light = AppColors(
@@ -52,7 +50,6 @@ class AppColors extends ThemeExtension<AppColors> {
     textSecondary: Color(0xFF64748B),
     textMuted: Color(0xFF94A3B8),
     border: Color(0xFFE2E8F0),
-    demo: Color(0xFF7C3AED),
   );
 
   @override
@@ -75,7 +72,6 @@ class AppColors extends ThemeExtension<AppColors> {
       textSecondary: l(textSecondary, other.textSecondary),
       textMuted: l(textMuted, other.textMuted),
       border: l(border, other.border),
-      demo: l(demo, other.demo),
     );
   }
 }

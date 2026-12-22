@@ -90,7 +90,7 @@ class _AgentListingScreenState extends ConsumerState<AgentListingScreen> {
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Row(children: [
                               Expanded(child: Text(context.tr('maize_corn'), style: Theme.of(context).textTheme.titleLarge)),
-                              GradeBadge(grade: l.grade, score: l.qualityScore, demo: l.flags.demo, big: true),
+                              GradeBadge(grade: l.grade, score: l.qualityScore, big: true),
                             ]),
                             const SizedBox(height: 8),
                             KeyValue(context.tr('quantity'), qtyText(l.quantityKg)),

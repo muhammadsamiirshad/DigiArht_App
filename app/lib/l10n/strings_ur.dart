@@ -614,7 +614,6 @@ const Map<String, String> ur = {
 
   // v3 screens (Stitch design)
   'err_LOCATION_NOT_IN_MANIFEST': 'ایپ کے اس ورژن میں لوکیشن دستیاب نہیں۔ براہِ کرم تازہ ترین ورژن انسٹال کریں۔',
-  // demo grading modes
 
   // simpler screens
   'my_corn': 'میری مکئی',
@@ -649,4 +648,9 @@ const Map<String, String> ur = {
   'display_size': 'اسکرین کا سائز',
   'display_compact': 'چھوٹا (زیادہ مواد)',
   'display_standard': 'معیاری (بڑا)',
+  'err_AUTH_EMAIL_INVALID': 'یہ ای میل قبول نہیں ہوئی۔ اصل ای میل استعمال کریں، مثلاً name@gmail.com',
+  'err_AUTH_SIGNUP_OFF': 'اس پروجیکٹ میں نئے اکاؤنٹ بنانا بند ہے۔',
+  'err_AUTH_SMS_FAILED': 'اس نمبر پر کوڈ نہیں بھیجا جا سکا۔ ابھی صرف رجسٹرڈ ٹیسٹ نمبر فون سے سائن ان کر سکتے ہیں؛ باقی ای میل استعمال کریں۔',
+  'err_AUTH_PHONE_TAKEN': 'اس نمبر کا اکاؤنٹ پہلے سے موجود ہے۔ سائن ان کریں۔',
+  'err_AUTH_OTHER': 'سائن ان نہیں ہو سکا: {detail}',
 };
